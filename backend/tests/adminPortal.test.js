@@ -293,9 +293,20 @@ describe('TrainTrack Admin Portal End-to-End API', () => {
       body: JSON.stringify({ currentPassword: 'train@123', newPassword: 'NewAdminPassword123' }),
     });
     assert.equal(changeOk.status, 200);
+    const changeBody = await changeOk.json();
+    assert.ok(changeBody.data.token);
+    assert.equal(changeBody.data.admin.mustChangePassword, false);
 
-    // Verify audit logs recorded actions
-    const auditRes = await fetch(`${baseUrl}/admin/audit-logs`, { headers: authHeaders });
+    // Previous token must be invalidated after password change (AUD-010)
+    const staleRes = await fetch(`${baseUrl}/admin/audit-logs`, { headers: authHeaders });
+    assert.equal(staleRes.status, 401);
+
+    // Verify audit logs recorded actions using the rotated token
+    const rotatedHeaders = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${changeBody.data.token}`,
+    };
+    const auditRes = await fetch(`${baseUrl}/admin/audit-logs`, { headers: rotatedHeaders });
     assert.equal(auditRes.status, 200);
     const auditItems = (await auditRes.json()).data;
     assert.ok(auditItems.length >= 5);
