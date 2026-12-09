@@ -1,6 +1,7 @@
 import { Feedback } from '../models/Feedback.js';
 import { Train } from '../models/Train.js';
 import mongoose from 'mongoose';
+import { parsePagination, buildPaginationMeta } from '../utils/pagination.js';
 
 const validateRating = (val, name) => {
   const num = Number(val);
@@ -22,12 +23,24 @@ export const feedbackService = {
       if (filter.routeId && mongoose.isValidObjectId(filter.routeId)) {
         query.routeId = filter.routeId;
       }
-      return await Feedback.find(query)
-        .populate('trainId')
-        .populate('routeId')
-        .sort({ createdAt: -1 });
+      const { page, limit, skip } = parsePagination(filter, { defaultLimit: 20, maxLimit: 100 });
+      const [items, total] = await Promise.all([
+        Feedback.find(query)
+          .populate('trainId')
+          .populate('routeId')
+          .sort({ createdAt: -1 })
+          .skip(skip)
+          .limit(limit),
+        Feedback.countDocuments(query),
+      ]);
+      if (filter.paginated) {
+        return { items, meta: buildPaginationMeta({ page, limit, total }) };
+      }
+      return items;
     }
-    return [];
+    return filter.paginated
+      ? { items: [], meta: buildPaginationMeta({ page: 1, limit: 20, total: 0 }) }
+      : [];
   },
 
   async getFeedbackByTrain(trainId) {
@@ -50,6 +63,8 @@ export const feedbackService = {
   },
 
   async getFeedbackSummary(trainId) {
+    const emptyDistribution = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+
     if (mongoose.connection.readyState !== 1) {
       return {
         trainId,
@@ -59,6 +74,7 @@ export const feedbackService = {
         cleanlinessRating: 0,
         comfortRating: 0,
         staffServiceRating: 0,
+        distribution: emptyDistribution,
       };
     }
 
@@ -68,22 +84,48 @@ export const feedbackService = {
       if (train) resolvedTrainId = train._id;
     }
 
+    if (!mongoose.isValidObjectId(resolvedTrainId)) {
+      return {
+        trainId,
+        totalReviews: 0,
+        averageRating: 0,
+        punctualityRating: 0,
+        cleanlinessRating: 0,
+        comfortRating: 0,
+        staffServiceRating: 0,
+        distribution: emptyDistribution,
+      };
+    }
+
     const objectId = new mongoose.Types.ObjectId(resolvedTrainId);
 
-    const stats = await Feedback.aggregate([
-      { $match: { trainId: objectId } },
-      {
-        $group: {
-          _id: '$trainId',
-          totalReviews: { $sum: 1 },
-          averageRating: { $avg: '$rating' },
-          punctualityRating: { $avg: '$punctualityRating' },
-          cleanlinessRating: { $avg: '$cleanlinessRating' },
-          comfortRating: { $avg: '$comfortRating' },
-          staffServiceRating: { $avg: '$staffServiceRating' },
+    const [stats, distRows] = await Promise.all([
+      Feedback.aggregate([
+        { $match: { trainId: objectId } },
+        {
+          $group: {
+            _id: '$trainId',
+            totalReviews: { $sum: 1 },
+            averageRating: { $avg: '$rating' },
+            punctualityRating: { $avg: '$punctualityRating' },
+            cleanlinessRating: { $avg: '$cleanlinessRating' },
+            comfortRating: { $avg: '$comfortRating' },
+            staffServiceRating: { $avg: '$staffServiceRating' },
+          },
         },
-      },
+      ]),
+      Feedback.aggregate([
+        { $match: { trainId: objectId } },
+        { $group: { _id: '$rating', count: { $sum: 1 } } },
+      ]),
     ]);
+
+    const distribution = { ...emptyDistribution };
+    distRows.forEach((r) => {
+      if (r._id >= 1 && r._id <= 5) {
+        distribution[r._id] = r.count;
+      }
+    });
 
     if (stats.length === 0) {
       return {
@@ -94,6 +136,7 @@ export const feedbackService = {
         cleanlinessRating: 0,
         comfortRating: 0,
         staffServiceRating: 0,
+        distribution,
       };
     }
 
@@ -106,10 +149,22 @@ export const feedbackService = {
       cleanlinessRating: Number(s.cleanlinessRating.toFixed(1)),
       comfortRating: Number(s.comfortRating.toFixed(1)),
       staffServiceRating: Number(s.staffServiceRating.toFixed(1)),
+      distribution,
     };
   },
 
-  async createFeedback({ trainId, routeId, rating, punctualityRating, cleanlinessRating, comfortRating, staffServiceRating, comment }) {
+  async createFeedback({
+    trainId,
+    routeId,
+    rating,
+    punctualityRating,
+    cleanlinessRating,
+    comfortRating,
+    staffServiceRating,
+    comment,
+    travelDate = '',
+    travelClass = '',
+  }) {
     if (!trainId) {
       const err = new Error('Train ID is required to submit feedback.');
       err.statusCode = 400;
@@ -148,6 +203,8 @@ export const feedbackService = {
       comfortRating: validComfort,
       staffServiceRating: validStaffService,
       comment: (comment || '').trim(),
+      travelDate: (travelDate || '').trim(),
+      travelClass: (travelClass || '').trim(),
     });
 
     const saved = await feedback.save();

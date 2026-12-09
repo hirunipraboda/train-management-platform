@@ -1,363 +1,539 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { stationService } from '../services/stationService';
-import { scheduleService } from '../services/scheduleService';
-import TrainStatusBadge from '../components/TrainStatusBadge';
+import { tripService } from '../services/tripService';
+import StationSearchSelect from '../components/routes/StationSearchSelect';
+import JourneyResultCard from '../components/routes/JourneyResultCard';
+import JourneySkeletonCard from '../components/routes/JourneySkeletonCard';
 import {
   Search,
-  Filter,
   Train,
-  Clock,
-  MapPin,
+  Calendar,
+  ArrowRightLeft,
   ArrowRight,
+  AlertCircle,
+  Loader2,
+  Info,
+  RefreshCw,
   ArrowUpDown,
-  Compass,
-  Ticket,
+  Filter,
+  Clock,
 } from 'lucide-react';
 
+const getTodayColomboStr = () => {
+  const now = new Date();
+  const colombo = new Date(now.getTime() + 5.5 * 60 * 60 * 1000);
+  return colombo.toISOString().split('T')[0];
+};
+
 const RoutesPage = () => {
+  const todayStr = useMemo(() => getTodayColomboStr(), []);
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialFrom = searchParams.get('from') || '';
-  const initialTo = searchParams.get('to') || '';
-  const initialDate = searchParams.get('date') || '2026-09-04';
+
+  const initialFrom = searchParams.get('from') || 'Colombo Fort';
+  const initialTo = searchParams.get('to') || 'Kandy';
+  const initialDate = searchParams.get('date') || todayStr;
+  const initialType = searchParams.get('trainType') || searchParams.get('type') || '';
 
   const [stations, setStations] = useState([]);
-  const [from, setFrom] = useState(initialFrom || 'Colombo Fort');
-  const [to, setTo] = useState(initialTo || 'Kandy');
+  const [from, setFrom] = useState(initialFrom);
+  const [to, setTo] = useState(initialTo);
   const [date, setDate] = useState(initialDate);
-  const [trainTypeFilter, setTrainTypeFilter] = useState('');
-  const [schedules, setSchedules] = useState([]);
+  const [trainTypeFilter, setTrainTypeFilter] = useState(initialType);
+
+  const [journeys, setJourneys] = useState([]);
+  const [searchMeta, setSearchMeta] = useState(null);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorNotice, setErrorNotice] = useState('');
+  const [expandedStops, setExpandedStops] = useState({});
+
+  // Results sorting & refinement controls
+  const [sortBy, setSortBy] = useState('departureTime');
+  const [resultTypeFilter, setResultTypeFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+
+  // Track last executed search criteria for summary
+  const [activeQuery, setActiveQuery] = useState({
+    from: initialFrom,
+    to: initialTo,
+    date: initialDate,
+    type: initialType,
+  });
 
   useEffect(() => {
-    stationService.getAllStations()
+    stationService
+      .getAllStations()
       .then((data) => setStations(data))
-      .catch((err) => console.error(err));
+      .catch((err) => {
+        console.error(err);
+        setErrorNotice(err.message || 'Unable to load railway stations from the server.');
+      });
   }, []);
 
-  const fetchSchedules = useCallback(async (origin, dest) => {
-    setLoading(true);
-    setErrorNotice('');
-    try {
-      if (origin && dest && origin !== dest) {
-        const results = await scheduleService.searchSchedules({
-          from: origin,
-          to: dest,
-          date,
-          trainType: trainTypeFilter,
-        });
-        setSchedules(results);
-      } else {
-        const all = await scheduleService.getAllSchedules();
-        setSchedules(all);
-      }
-    } catch (err) {
-      // Graceful fallback with realistic schedules if DB query fails
-      setSchedules([
-        {
-          _id: 'sch-1',
-          departureTime: '05:55',
-          arrivalTime: '09:05',
-          status: 'ON_TIME',
-          operatingDays: ['DAILY'],
-          trainId: {
-            _id: 'tr-1',
-            trainNumber: '1005',
-            trainName: 'Podi Menike',
-            trainType: 'Express',
-            status: 'ON_TIME',
-          },
-          routeId: {
-            _id: 'rt-1',
-            originStation: { name: origin || 'Colombo Fort' },
-            destinationStation: { name: dest || 'Kandy' },
-            duration: '3h 10m',
-            distance: 120,
-          },
-        },
-        {
-          _id: 'sch-2',
-          departureTime: '08:30',
-          arrivalTime: '11:25',
-          status: 'ON_TIME',
-          operatingDays: ['DAILY'],
-          trainId: {
-            _id: 'tr-2',
-            trainNumber: '1015',
-            trainName: 'Udarata Menike',
-            trainType: 'Express',
-            status: 'ON_TIME',
-          },
-          routeId: {
-            _id: 'rt-2',
-            originStation: { name: origin || 'Colombo Fort' },
-            destinationStation: { name: dest || 'Kandy' },
-            duration: '2h 55m',
-            distance: 120,
-          },
-        },
-        {
-          _id: 'sch-3',
-          departureTime: '10:35',
-          arrivalTime: '13:40',
-          status: 'DELAYED',
-          operatingDays: ['DAILY'],
-          trainId: {
-            _id: 'tr-5',
-            trainNumber: '1041',
-            trainName: 'Senkadagala Menike',
-            trainType: 'Intercity',
-            status: 'DELAYED',
-          },
-          routeId: {
-            _id: 'rt-3',
-            originStation: { name: origin || 'Colombo Fort' },
-            destinationStation: { name: dest || 'Kandy' },
-            duration: '3h 05m',
-            distance: 120,
-          },
-        },
-      ]);
-    } finally {
-      setLoading(false);
+  const fetchTrips = useCallback(async (origin, dest, travelDate, serviceType) => {
+    if (!origin || !dest) {
+      setErrorNotice('Please select both departure and destination stations.');
+      return;
     }
-  }, [date, trainTypeFilter]);
-
-  useEffect(() => {
-    fetchSchedules(from, to);
-  }, [from, to, fetchSchedules]);
-
-  const handleSearch = (e) => {
-    e.preventDefault();
-    if (from === to) {
+    if (origin.trim().toLowerCase() === dest.trim().toLowerCase()) {
       setErrorNotice('Departure and destination stations cannot be the same.');
       return;
     }
+
+    setLoading(true);
     setErrorNotice('');
-    setSearchParams({ from, to, date });
-    fetchSchedules(from, to);
+    try {
+      const { journeys: results, meta } = await tripService.searchTrips({
+        from: origin,
+        to: dest,
+        date: travelDate,
+        type: serviceType,
+      });
+      setJourneys(results);
+      setSearchMeta(meta);
+      setActiveQuery({ from: origin, to: dest, date: travelDate, type: serviceType });
+      setResultTypeFilter('');
+      setStatusFilter('');
+      setHasLoaded(true);
+    } catch (err) {
+      setJourneys([]);
+      setSearchMeta(null);
+      setHasLoaded(false);
+      setErrorNotice(
+        err.message || 'Unable to retrieve train schedules from the server. Please try again.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchTrips(initialFrom, initialTo, initialDate, initialType);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleSwapStations = () => {
+    setFrom(to);
+    setTo(from);
+    setErrorNotice('');
   };
 
-  const filtered = schedules.filter((s) => {
-    if (!trainTypeFilter) return true;
-    return s.trainId?.trainType?.toLowerCase() === trainTypeFilter.toLowerCase();
-  });
+  const handleSearch = (e) => {
+    e.preventDefault();
+    if (loading) return;
+    if (!from || !to) {
+      setErrorNotice('Please select both departure and destination stations.');
+      return;
+    }
+    if (from.trim().toLowerCase() === to.trim().toLowerCase()) {
+      setErrorNotice('Departure and destination stations cannot be the same.');
+      return;
+    }
+    const nextParams = { from, to };
+    if (date) nextParams.date = date;
+    if (trainTypeFilter) nextParams.type = trainTypeFilter;
+    setSearchParams(nextParams);
+    fetchTrips(from, to, date, trainTypeFilter);
+  };
+
+  const handleResetFilters = () => {
+    setTrainTypeFilter('');
+    setResultTypeFilter('');
+    setStatusFilter('');
+    setSearchParams({ from, to, ...(date ? { date } : {}) });
+    fetchTrips(from, to, date, '');
+  };
+
+  const toggleStops = (id) => {
+    setExpandedStops((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  // Distinct operational statuses present in current results
+  const availableStatuses = useMemo(() => {
+    const set = new Set();
+    journeys.forEach((j) => {
+      const raw = j.operationalStatus?.state;
+      const verified = Boolean(j.operationalStatus?.verified);
+      const effective = (raw === 'Running' || raw === 'Delayed') && !verified ? 'Scheduled' : raw;
+      if (effective) set.add(effective);
+    });
+    return Array.from(set);
+  }, [journeys]);
+
+  const displayedJourneys = useMemo(() => {
+    const filtered = journeys.filter((j) => {
+      if (resultTypeFilter) {
+        const normalizedTarget = resultTypeFilter.toLowerCase() === 'slow' ? 'normal' : resultTypeFilter.toLowerCase();
+        if (j.trainType?.toLowerCase() !== normalizedTarget) return false;
+      }
+      if (statusFilter) {
+        const raw = j.operationalStatus?.state || 'Scheduled';
+        const verified = Boolean(j.operationalStatus?.verified);
+        const effective = (raw === 'Running' || raw === 'Delayed') && !verified ? 'Scheduled' : raw;
+        if (effective !== statusFilter) return false;
+      }
+      return true;
+    });
+
+    return [...filtered].sort((a, b) => {
+      if (sortBy === 'arrivalTime') {
+        return (a.arrivalTime || '').localeCompare(b.arrivalTime || '');
+      }
+      return (a.departureTime || '').localeCompare(b.departureTime || '');
+    });
+  }, [journeys, resultTypeFilter, statusFilter, sortBy]);
 
   return (
-    <div className="bg-[#F8FAFC]">
-      {/* Hero Strip */}
-      <div className="bg-white border-b border-gray-200 py-8 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-          <div className="space-y-1.5 max-w-2xl">
-            <div className="inline-flex items-center gap-2 text-xs font-bold text-emerald-800 tracking-wider uppercase">
-              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-              <span>Timetable & Live Operations</span>
+    <div className="bg-[#F5F7FA] min-h-screen pb-16">
+      {/* 2. Page Header */}
+      <section className="bg-white border-b border-slate-200/90 pt-8 pb-8 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="space-y-2 max-w-2xl">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200/80 text-[11px] font-bold text-[#059669] tracking-wider uppercase">
+              <span className="w-2 h-2 rounded-full bg-[#059669]" />
+              <span>TIMETABLE &amp; JOURNEY SEARCH</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0B1A2C] tracking-tight">
-              Train Routes & Schedules
+            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#101D2B] tracking-tight">
+              Train Routes &amp; Schedules
             </h1>
-            <p className="text-xs sm:text-sm text-gray-500 leading-relaxed">
-              Explore scheduled train services across the Sri Lankan railway network with arrival, departure, and live status.
+            <p className="text-sm text-slate-600 leading-relaxed">
+              Explore Sri Lankan railway journeys, compare schedules, discover intermediate stops and check verified train updates.
             </p>
           </div>
 
-          <div className="text-right">
-            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">
-              Active Network Lines
-            </span>
-            <span className="text-sm font-black text-emerald-700">Main, Coastal & Northern</span>
+          {/* Compact Active Railway Network Card */}
+          <div className="bg-[#F5F7FA] border border-slate-200/90 rounded-2xl px-5 py-4 shrink-0 lg:min-w-[290px]">
+            <div className="flex items-center justify-between gap-2 mb-2.5">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Active Railway Lines
+              </span>
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#059669]">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#059669]" />
+                Network Active
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {['Main Line', 'Coastal Line', 'Northern Line'].map((line) => (
+                <span
+                  key={line}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#101D2B] bg-white border border-slate-200 px-2.5 py-1 rounded-lg"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#059669]" />
+                  {line}
+                </span>
+              ))}
+            </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* Main Container */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-        {/* Search & Filter Bar */}
-        <form onSubmit={handleSearch} className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5 flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-blue-500"></span>
-                <span>Departure Station</span>
-              </label>
-              <select
-                value={from}
-                onChange={(e) => setFrom(e.target.value)}
-                className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-lg text-xs font-medium text-gray-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0B1A2C]"
-              >
-                {stations.map((s) => (
-                  <option key={s._id} value={s.name}>{s.name} ({s.code})</option>
-                ))}
-              </select>
+      {/* Main Content */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-6">
+        {/* 3. Journey Search Panel */}
+        <section className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-7 shadow-[0_12px_36px_-14px_rgba(16,29,43,0.10)] space-y-5">
+          <form onSubmit={handleSearch} className="space-y-5">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-end">
+              {/* Departure Station */}
+              <div className="md:col-span-4">
+                <StationSearchSelect
+                  id="departure-station"
+                  label="Departure Station"
+                  value={from}
+                  onChange={(val) => { setFrom(val); setErrorNotice(''); }}
+                  stations={stations}
+                  accentColor="blue"
+                />
+              </div>
+
+              {/* Swap Button */}
+              <div className="md:col-span-1 flex justify-center md:pb-0.5">
+                <button
+                  type="button"
+                  onClick={handleSwapStations}
+                  title="Swap departure and destination stations"
+                  aria-label="Swap departure and destination stations"
+                  className="w-11 h-11 rounded-full bg-[#F5F7FA] hover:bg-blue-50 text-[#101D2B] hover:text-[#2563EB] border border-slate-200 hover:border-[#2563EB]/40 flex items-center justify-center transition-all duration-300 hover:rotate-180 active:scale-95"
+                >
+                  <ArrowRightLeft className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Destination Station */}
+              <div className="md:col-span-4">
+                <StationSearchSelect
+                  id="destination-station"
+                  label="Destination Station"
+                  value={to}
+                  onChange={(val) => { setTo(val); setErrorNotice(''); }}
+                  stations={stations}
+                  accentColor="emerald"
+                />
+              </div>
+
+              {/* Travel Date */}
+              <div className="md:col-span-3">
+                <label
+                  htmlFor="travel-date"
+                  className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5"
+                >
+                  Travel Date
+                </label>
+                <div className="relative">
+                  <Calendar className="w-4 h-4 text-[#2563EB] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="travel-date"
+                    type="date"
+                    min={todayStr}
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                    className="w-full h-12 pl-9 pr-3 bg-slate-50/80 hover:bg-white border border-slate-200 rounded-xl text-sm font-semibold text-[#101D2B] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] transition-all"
+                  />
+                </div>
+              </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5 flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-rose-500"></span>
-                <span>Destination Station</span>
-              </label>
-              <select
-                value={to}
-                onChange={(e) => setTo(e.target.value)}
-                className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-lg text-xs font-medium text-gray-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0B1A2C]"
-              >
-                {stations.map((s) => (
-                  <option key={s._id} value={s.name}>{s.name} ({s.code})</option>
-                ))}
-              </select>
-            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5 items-end pt-1">
+              {/* Train Type */}
+              <div className="sm:col-span-5 md:col-span-4">
+                <label
+                  htmlFor="train-type"
+                  className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5"
+                >
+                  Train Type
+                </label>
+                <div className="relative">
+                  <Train className="w-4 h-4 text-[#059669] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <select
+                    id="train-type"
+                    value={trainTypeFilter}
+                    onChange={(e) => setTrainTypeFilter(e.target.value)}
+                    className="w-full h-12 pl-9 pr-3 bg-slate-50/80 hover:bg-white border border-slate-200 rounded-xl text-sm font-semibold text-[#101D2B] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#059669]/20 focus:border-[#059669] transition-all cursor-pointer"
+                  >
+                    <option value="">All Train Types</option>
+                    <option value="Express">Express</option>
+                    <option value="Intercity">Intercity</option>
+                    <option value="Slow">Slow</option>
+                  </select>
+                </div>
+              </div>
 
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
-                Travel Date
-              </label>
-              <input
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full p-2 bg-slate-50 border border-gray-300 rounded-lg text-xs font-medium text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#0B1A2C]"
-              />
+              {/* Search Action */}
+              <div className="sm:col-span-7 md:col-span-8 flex justify-end">
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full sm:w-auto sm:min-w-[210px] h-12 inline-flex items-center justify-center gap-2 bg-[#101D2B] hover:bg-[#192D42] active:scale-[0.99] disabled:opacity-60 text-white font-bold text-sm px-6 rounded-xl shadow-sm transition-all"
+                >
+                  {loading ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-white" />
+                  ) : (
+                    <Search className="w-4 h-4 text-white" />
+                  )}
+                  <span>{loading ? 'Searching Trains...' : 'Search Trains'}</span>
+                </button>
+              </div>
             </div>
+          </form>
 
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
-                Train Type
-              </label>
-              <select
-                value={trainTypeFilter}
-                onChange={(e) => setTrainTypeFilter(e.target.value)}
-                className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-lg text-xs font-medium text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#0B1A2C]"
-              >
-                <option value="">All Train Types</option>
-                <option value="Express">Express</option>
-                <option value="Intercity">Intercity</option>
-                <option value="Normal">Normal</option>
-              </select>
+          {/* 4. Search Summary (only shown after search completes successfully) */}
+          {!loading && !errorNotice && hasLoaded && (
+            <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-[#059669] border border-emerald-200/80 font-bold">
+                  <Train className="w-3.5 h-3.5" />
+                  <span>
+                    Showing {displayedJourneys.length} matching{' '}
+                    {displayedJourneys.length === 1 ? 'service' : 'services'}
+                  </span>
+                </span>
+
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F5F7FA] text-[#101D2B] border border-slate-200/80 font-semibold">
+                  <span>{activeQuery.from}</span>
+                  <ArrowRight className="w-3.5 h-3.5 text-[#2563EB]" />
+                  <span>{activeQuery.to}</span>
+                </span>
+
+                {activeQuery.date && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F5F7FA] text-slate-700 border border-slate-200/80 font-medium">
+                    <Calendar className="w-3.5 h-3.5 text-[#2563EB]" />
+                    <span>{activeQuery.date}</span>
+                  </span>
+                )}
+
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F5F7FA] text-slate-700 border border-slate-200/80 font-medium">
+                  <Clock className="w-3.5 h-3.5 text-[#059669]" />
+                  <span>{activeQuery.type || 'All Train Types'}</span>
+                </span>
+              </div>
+
+              {/* Data Freshness Indicator */}
+              {searchMeta && (
+                <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
+                  <Info className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <span>
+                    Source: <strong className="text-slate-700">{searchMeta.provider || 'local-mongodb'}</strong>
+                    {searchMeta.cache?.syncedAt
+                      ? ` · Synced ${new Date(searchMeta.cache.syncedAt).toLocaleTimeString()}`
+                      : ''}
+                  </span>
+                </div>
+              )}
             </div>
-          </div>
+          )}
+        </section>
 
-          <div className="flex items-center justify-between pt-2 border-t border-gray-100">
-            <span className="text-xs text-gray-500">
-              Found <span className="font-bold text-gray-900">{filtered.length}</span> running services between <span className="font-semibold">{from}</span> and <span className="font-semibold">{to}</span>
+        {/* Stale Cache Notice */}
+        {searchMeta?.cache?.isStale && (
+          <div className="p-4 bg-amber-50 text-amber-800 text-xs rounded-xl border border-amber-200 flex items-center gap-2.5">
+            <Info className="w-4 h-4 shrink-0" />
+            <span>
+              External railway data feed is temporarily unavailable. Displaying cached timetable records ({searchMeta.cache.reason}).
             </span>
-
-            <button
-              type="submit"
-              className="inline-flex items-center gap-2 bg-[#0B1A2C] hover:bg-slate-800 text-white font-bold text-xs px-5 py-2.5 rounded-lg shadow-sm transition-colors"
-            >
-              <Search className="w-3.5 h-3.5" />
-              <span>Search Running Trains</span>
-            </button>
-          </div>
-        </form>
-
-        {errorNotice && (
-          <div className="p-3 bg-red-50 text-red-700 text-xs rounded-lg border border-red-200">
-            {errorNotice}
           </div>
         )}
 
-        {/* Schedule List */}
-        <div className="space-y-4">
-          {filtered.map((sch) => {
-            const train = sch.trainId || {};
-            const route = sch.routeId || {};
+        {/* 8. API / Validation Error State (No Hardcoded Fallback Trains) */}
+        {errorNotice && (
+          <div className="p-4 sm:p-5 bg-red-50 text-red-700 text-xs sm:text-sm rounded-2xl border border-red-200 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <AlertCircle className="w-5 h-5 shrink-0" />
+              <span className="font-medium">{errorNotice}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => fetchTrips(from, to, date, trainTypeFilter)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-red-200 text-red-700 text-xs font-bold hover:bg-red-100 transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Retry</span>
+            </button>
+          </div>
+        )}
 
-            return (
-              <div
-                key={sch._id}
-                className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm hover:border-slate-400 transition-all space-y-4"
-              >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-lg bg-[#0B1A2C] text-white flex items-center justify-center font-bold">
-                      <Train className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="font-bold text-base text-gray-900">{train.trainName}</h3>
-                        <span className="font-mono text-xs text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
-                          #{train.trainNumber}
-                        </span>
-                      </div>
-                      <span className="text-xs text-emerald-700 font-semibold">{train.trainType} Line</span>
-                    </div>
-                  </div>
-
-                  <TrainStatusBadge status={sch.status || train.status} />
+        {/* 7. Search Results Controls & List */}
+        {!errorNotice && (loading || hasLoaded) && (
+          <section className="space-y-4">
+            {/* Results Header + Sort/Filter Controls */}
+            {!loading && hasLoaded && journeys.length > 0 && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-extrabold text-[#101D2B] tracking-tight">
+                    Available Train Journeys
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    {displayedJourneys.length} of {journeys.length} scheduled services shown · Times in Asia/Colombo
+                  </p>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-gray-400 block tracking-wider">
-                      Departure Time
-                    </span>
-                    <span className="text-2xl font-black text-gray-900">{sch.departureTime}</span>
-                    <p className="text-xs text-gray-600 flex items-center gap-1 mt-0.5">
-                      <MapPin className="w-3.5 h-3.5 text-blue-600" />
-                      <span>{route.originStation?.name || from}</span>
-                    </p>
-                  </div>
-
-                  <div className="text-center py-2 border-y md:border-y-0 md:border-x border-gray-100">
-                    <span className="text-[10px] uppercase font-bold text-gray-400 block tracking-wider mb-1">
-                      Estimated Duration
-                    </span>
-                    <div className="inline-flex items-center gap-1.5 bg-slate-100 px-3 py-1 rounded-full text-xs font-bold text-slate-800">
-                      <Clock className="w-3.5 h-3.5 text-slate-500" />
-                      <span>{route.duration || '2h 55m'}</span>
-                    </div>
-                    <span className="text-[10px] text-gray-400 block mt-1">
-                      Distance: {route.distance || '120'} km
-                    </span>
-                  </div>
-
-                  <div className="text-left md:text-right">
-                    <span className="text-[10px] uppercase font-bold text-gray-400 block tracking-wider">
-                      Arrival Time
-                    </span>
-                    <span className="text-2xl font-black text-gray-900">{sch.arrivalTime}</span>
-                    <p className="text-xs text-gray-600 flex items-center justify-start md:justify-end gap-1 mt-0.5">
-                      <MapPin className="w-3.5 h-3.5 text-rose-600" />
-                      <span>{route.destinationStation?.name || to}</span>
-                    </p>
-                  </div>
-                </div>
-
-                <div className="pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3 text-xs">
-                  <span className="text-gray-400">
-                    Operating Days: {(sch.operatingDays || ['DAILY']).join(', ')}
-                  </span>
-
-                  <div className="flex items-center gap-2">
-                    <Link
-                      to={`/routes/${route._id || 'mock-route-1'}`}
-                      className="inline-flex items-center gap-1 font-semibold text-slate-700 hover:text-black bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg transition-colors"
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* Sort Control */}
+                  <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs">
+                    <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
+                    <select
+                      aria-label="Sort results"
+                      value={sortBy}
+                      onChange={(e) => setSortBy(e.target.value)}
+                      className="bg-transparent font-semibold text-[#101D2B] focus:outline-none cursor-pointer"
                     >
-                      <span>Stations</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </Link>
-
-                    {sch.status === 'CANCELLED' || train.status === 'CANCELLED' ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-red-600 bg-red-50 border border-red-200 px-3 py-1.5 rounded-lg">
-                        Cancelled
-                      </span>
-                    ) : (
-                      <Link
-                        to={`/booking/${sch._id}?origin=${encodeURIComponent(route.originStation?.name || from)}&destination=${encodeURIComponent(route.destinationStation?.name || to)}`}
-                        className="inline-flex items-center gap-1.5 font-bold text-white bg-[#0B1A2C] hover:bg-slate-900 px-3.5 py-1.5 rounded-lg shadow-sm transition-all"
-                      >
-                        <Ticket className="w-3.5 h-3.5 text-emerald-400" />
-                        <span>Book Train</span>
-                      </Link>
-                    )}
+                      <option value="departureTime">Sort: Departure Time</option>
+                      <option value="arrivalTime">Sort: Arrival Time</option>
+                    </select>
                   </div>
+
+                  {/* Quick Service Type Filter */}
+                  <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs">
+                    <Filter className="w-3.5 h-3.5 text-slate-400" />
+                    <select
+                      aria-label="Filter by service type"
+                      value={resultTypeFilter}
+                      onChange={(e) => setResultTypeFilter(e.target.value)}
+                      className="bg-transparent font-semibold text-[#101D2B] focus:outline-none cursor-pointer"
+                    >
+                      <option value="">Service: All</option>
+                      <option value="Express">Express</option>
+                      <option value="Intercity">Intercity</option>
+                      <option value="Slow">Slow</option>
+                    </select>
+                  </div>
+
+                  {/* Operational Status Filter (only when status data exists) */}
+                  {availableStatuses.length > 0 && (
+                    <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs">
+                      <select
+                        aria-label="Filter by operational status"
+                        value={statusFilter}
+                        onChange={(e) => setStatusFilter(e.target.value)}
+                        className="bg-transparent font-semibold text-[#101D2B] focus:outline-none cursor-pointer"
+                      >
+                        <option value="">Status: All</option>
+                        {availableStatuses.map((st) => (
+                          <option key={st} value={st}>
+                            {st}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                 </div>
               </div>
-            );
-          })}
-        </div>
+            )}
+
+            {/* Loading Skeletons */}
+            {loading && (
+              <div className="space-y-4">
+                <JourneySkeletonCard />
+                <JourneySkeletonCard />
+              </div>
+            )}
+
+            {/* Empty State */}
+            {!loading && hasLoaded && displayedJourneys.length === 0 && (
+              <div className="bg-white rounded-2xl border border-slate-200/90 p-10 sm:p-12 text-center space-y-3 shadow-sm">
+                <div className="w-12 h-12 rounded-2xl bg-[#F5F7FA] border border-slate-200 flex items-center justify-center mx-auto">
+                  <Train className="w-6 h-6 text-slate-400" />
+                </div>
+                <h3 className="text-base font-extrabold text-[#101D2B]">
+                  No trains found for this journey.
+                </h3>
+                <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
+                  Try selecting another date or route, or reset your active service filters.
+                </p>
+                {(trainTypeFilter || resultTypeFilter || statusFilter) && (
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      onClick={handleResetFilters}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#101D2B] text-white text-xs font-bold hover:bg-[#192D42] transition-colors"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Reset Filters</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Journey Result Cards */}
+            {!loading && displayedJourneys.length > 0 && (
+              <div className="space-y-4">
+                {displayedJourneys.map((journey) => {
+                  const cardKey = journey._id || `${journey.trainNumber}-${journey.departureTime}`;
+                  return (
+                    <JourneyResultCard
+                      key={cardKey}
+                      journey={journey}
+                      fromFallback={activeQuery.from}
+                      toFallback={activeQuery.to}
+                      isExpanded={Boolean(expandedStops[cardKey])}
+                      onToggleStops={() => toggleStops(cardKey)}
+                    />
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
       </div>
     </div>
   );

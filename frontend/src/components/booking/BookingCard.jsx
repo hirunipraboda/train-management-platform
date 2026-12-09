@@ -1,106 +1,250 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Train, Calendar, Clock, MapPin, Users, CreditCard, ChevronRight, AlertCircle } from 'lucide-react';
+import {
+  Train,
+  Calendar,
+  Clock,
+  Users,
+  CreditCard,
+  Eye,
+  Ticket,
+  XCircle,
+  Copy,
+  Check,
+} from 'lucide-react';
 import BookingStatusBadge from './BookingStatusBadge';
 
-const BookingCard = ({ booking }) => {
+const formatLkr = (amount) =>
+  `LKR ${Number(amount || 0).toLocaleString('en-LK', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+
+const BookingCard = ({ booking, onRequestCancel }) => {
+  const [copied, setCopied] = useState(false);
+
   const train = booking.train || {};
   const origin = booking.originStation?.name || 'Origin';
+  const originCode = booking.originStation?.code || '';
   const destination = booking.destinationStation?.name || 'Destination';
-  const isPending = booking.bookingStatus === 'PENDING_PAYMENT' || booking.paymentStatus === 'PENDING';
+  const destCode = booking.destinationStation?.code || '';
+  const duration = booking.route?.duration || '';
+
+  const isPending = booking.bookingStatus === 'PENDING_PAYMENT';
+  const canCancel = booking.bookingStatus !== 'CANCELLED' && booking.bookingStatus !== 'EXPIRED';
+
+  const handleCopyRef = async () => {
+    try {
+      await navigator.clipboard.writeText(booking.bookingReference);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  };
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 shadow-sm hover:shadow-md transition-all overflow-hidden">
-      {/* Header */}
-      <div className="bg-slate-50 border-b border-gray-100 px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <span className="font-mono text-xs font-bold text-slate-800 bg-white px-2.5 py-1 rounded border border-gray-200">
-            {booking.bookingReference}
+    <article className="bg-white rounded-2xl border border-slate-200/90 shadow-[0_6px_24px_-10px_rgba(16,29,43,0.08)] hover:border-slate-300 hover:shadow-[0_12px_32px_-12px_rgba(16,29,43,0.12)] transition-all overflow-hidden">
+      {/* A. Booking Header */}
+      <div className="bg-[#F5F7FA] border-b border-slate-200/80 px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="w-10 h-10 rounded-xl bg-[#101D2B] text-white flex items-center justify-center shrink-0">
+            <Train className="w-5 h-5 text-emerald-400" />
           </span>
-          <span className="text-xs text-gray-500">
-            Booked on {new Date(booking.createdAt).toLocaleDateString()}
-          </span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="font-extrabold text-sm sm:text-base text-[#101D2B] truncate">
+                {train.trainName || 'Train Service'}
+              </h3>
+              {train.trainNumber && (
+                <span className="font-mono text-[11px] font-bold text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded-md">
+                  #{train.trainNumber}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2 mt-0.5">
+              <span className="font-mono text-xs font-extrabold text-[#2563EB]">
+                {booking.bookingReference}
+              </span>
+              <button
+                type="button"
+                onClick={handleCopyRef}
+                title="Copy booking reference"
+                aria-label="Copy booking reference"
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-[#101D2B] transition-colors"
+              >
+                {copied ? <Check className="w-3 h-3 text-[#059669]" /> : <Copy className="w-3 h-3" />}
+                <span>{copied ? 'Copied' : 'Copy'}</span>
+              </button>
+            </div>
+          </div>
         </div>
+
         <BookingStatusBadge status={booking.bookingStatus} />
       </div>
 
-      {/* Main Body */}
-      <div className="p-5 space-y-4">
-        {/* Train & Route Details */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-lg bg-[#0B1A2C] text-white flex items-center justify-center shrink-0">
-              <Train className="w-5 h-5" />
-            </div>
+      {/* B. Journey Information Timeline */}
+      <div className="p-5 sm:p-6 space-y-5">
+        <div className="grid grid-cols-1 md:grid-cols-[1fr_1.3fr_1fr] gap-4 items-center">
+          {/* Departure */}
+          <div className="flex md:block items-baseline justify-between gap-2">
             <div>
-              <div className="flex items-center gap-2">
-                <h3 className="font-bold text-gray-900">{train.trainName || 'Express Service'}</h3>
-                <span className="text-xs text-slate-500 font-mono">#{train.trainNumber || 'N/A'}</span>
-              </div>
-              <div className="flex items-center gap-1.5 text-xs text-gray-600 mt-1 font-medium">
-                <MapPin className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                <span>{origin}</span>
-                <span className="text-gray-400">→</span>
-                <MapPin className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                <span>{destination}</span>
-              </div>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                Departure
+              </span>
+              {booking.departureTime && (
+                <span className="text-xl sm:text-2xl font-black text-[#101D2B] tabular-nums block">
+                  {booking.departureTime}
+                </span>
+              )}
+              <span className="text-sm font-bold text-[#101D2B] block">{origin}</span>
+            </div>
+            <div className="text-right md:text-left mt-1 flex md:inline-flex items-center gap-2">
+              {originCode && (
+                <span className="font-mono text-[11px] font-semibold text-[#2563EB] bg-blue-50 px-1.5 py-0.5 rounded">
+                  {originCode}
+                </span>
+              )}
+              <span className="text-xs text-slate-500">{booking.travelDate}</span>
             </div>
           </div>
 
-          {/* Fare Total */}
-          <div className="text-left md:text-right">
-            <span className="text-[11px] uppercase tracking-wider text-gray-400 block font-semibold">
-              Total Amount
+          {/* Center Railway Line */}
+          <div className="flex md:flex-col items-center justify-between md:justify-center gap-2 py-2 md:py-0 border-y md:border-y-0 border-slate-100">
+            {duration && (
+              <span className="inline-flex items-center gap-1 text-xs font-bold text-[#101D2B]">
+                <Clock className="w-3.5 h-3.5 text-[#059669]" />
+                {duration}
+              </span>
+            )}
+            <div className="hidden md:flex items-center w-full gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#2563EB] shrink-0" />
+              <div className="h-[2px] flex-1 bg-slate-200 relative flex items-center justify-center">
+                <span className="bg-white px-2">
+                  <Train className="w-3.5 h-3.5 text-[#101D2B]" />
+                </span>
+              </div>
+              <span className="w-2.5 h-2.5 rounded-full bg-[#059669] shrink-0" />
+            </div>
+            <span className="text-[11px] font-semibold text-slate-500">
+              {booking.trainClass} Class
             </span>
-            <span className="text-xl font-black text-gray-900">
-              Rs. {Number(booking.totalAmount || 0).toLocaleString()}
+          </div>
+
+          {/* Arrival */}
+          <div className="flex md:block items-baseline justify-between gap-2 md:text-right">
+            <div>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                Arrival
+              </span>
+              {booking.arrivalTime && (
+                <span className="text-xl sm:text-2xl font-black text-[#101D2B] tabular-nums block">
+                  {booking.arrivalTime}
+                </span>
+              )}
+              <span className="text-sm font-bold text-[#101D2B] block">{destination}</span>
+            </div>
+            {destCode && (
+              <span className="font-mono text-[11px] font-semibold text-[#059669] bg-emerald-50 px-1.5 py-0.5 rounded inline-block mt-1">
+                {destCode}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* C. Booking Details Grid */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 rounded-xl bg-[#F5F7FA] border border-slate-200/70 text-xs">
+          <div>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+              Passengers
             </span>
-            <span className="text-[11px] text-gray-500 block font-medium">
-              {booking.passengers} {booking.passengers === 1 ? 'Passenger' : 'Passengers'} • {booking.trainClass} Class
+            <span className="font-bold text-[#101D2B] inline-flex items-center gap-1 mt-0.5">
+              <Users className="w-3.5 h-3.5 text-[#2563EB]" />
+              {booking.passengers} {booking.passengers === 1 ? 'Passenger' : 'Passengers'}
+            </span>
+          </div>
+
+          <div>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+              Total Fare
+            </span>
+            <span className="font-extrabold text-[#101D2B] tabular-nums block mt-0.5">
+              {formatLkr(booking.totalAmount)}
+            </span>
+          </div>
+
+          <div>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+              Payment Status
+            </span>
+            <span className="font-bold text-[#101D2B] block mt-0.5">{booking.paymentStatus}</span>
+          </div>
+
+          <div>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+              Booked On
+            </span>
+            <span className="font-semibold text-slate-600 inline-flex items-center gap-1 mt-0.5">
+              <Calendar className="w-3 h-3 text-slate-400" />
+              {booking.createdAt ? new Date(booking.createdAt).toLocaleDateString() : '—'}
             </span>
           </div>
         </div>
 
-        {/* Schedule Timing Pills */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-3 border-t border-gray-100 text-xs text-gray-600">
-          <div className="flex items-center gap-1.5">
-            <Calendar className="w-3.5 h-3.5 text-slate-400" />
-            <span>{booking.travelDate}</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <Clock className="w-3.5 h-3.5 text-slate-400" />
-            <span>Dep: {booking.departureTime || '06:30 AM'}</span>
-          </div>
-          <div className="flex items-center gap-1.5 col-span-2 sm:col-span-1">
-            <Users className="w-3.5 h-3.5 text-slate-400" />
-            <span>
-              {booking.passengerDetails?.[0]?.name ? `${booking.passengerDetails[0].name}${booking.passengers > 1 ? ` +${booking.passengers - 1}` : ''}` : `${booking.passengers} Passenger(s)`}
-            </span>
-          </div>
-        </div>
-
-        {/* Action Footer */}
-        <div className="flex items-center justify-between pt-3 border-t border-gray-100">
-          <Link
-            to={`/my-bookings/${booking._id}`}
-            className="text-xs font-bold text-slate-700 hover:text-black flex items-center gap-1 transition-colors"
-          >
-            <span>View Ticket Details</span>
-            <ChevronRight className="w-3.5 h-3.5" />
-          </Link>
-
-          {isPending && (
+        {/* D. Booking Actions */}
+        <div className="pt-1 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <Link
-              to={`/payment/${booking._id}`}
-              className="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow-sm transition-all"
+              to={`/my-bookings/${booking._id}`}
+              className="w-full sm:w-auto h-9 inline-flex items-center justify-center gap-1.5 px-3.5 rounded-xl bg-[#101D2B] hover:bg-[#192D42] text-white text-xs font-bold transition-colors"
             >
-              <CreditCard className="w-3.5 h-3.5" />
-              <span>Complete Payment</span>
+              <Eye className="w-3.5 h-3.5" />
+              <span>View Details</span>
             </Link>
-          )}
+
+            <Link
+              to={`/my-bookings/${booking._id}#tickets`}
+              className="w-full sm:w-auto h-9 inline-flex items-center justify-center gap-1.5 px-3.5 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold transition-colors"
+            >
+              <Ticket className="w-3.5 h-3.5" />
+              <span>View Ticket</span>
+            </Link>
+
+            <button
+              type="button"
+              onClick={handleCopyRef}
+              className="h-9 inline-flex items-center justify-center gap-1.5 px-3.5 rounded-xl bg-[#F5F7FA] hover:bg-slate-200 text-[#101D2B] border border-slate-200 text-xs font-semibold transition-colors"
+            >
+              {copied ? <Check className="w-3.5 h-3.5 text-[#059669]" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copied ? 'Copied!' : 'Copy Reference'}</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+            {isPending && (
+              <Link
+                to={`/payment/${booking._id}`}
+                className="w-full sm:w-auto h-9 inline-flex items-center justify-center gap-1.5 px-3.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-colors"
+              >
+                <CreditCard className="w-3.5 h-3.5" />
+                <span>Complete Payment</span>
+              </Link>
+            )}
+
+            {canCancel && onRequestCancel && (
+              <button
+                type="button"
+                onClick={() => onRequestCancel(booking)}
+                className="w-full sm:w-auto h-9 inline-flex items-center justify-center gap-1.5 px-3.5 rounded-xl bg-white hover:bg-red-50 text-red-600 border border-red-200 text-xs font-bold transition-colors"
+              >
+                <XCircle className="w-3.5 h-3.5" />
+                <span>Cancel Booking</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
-    </div>
+    </article>
   );
 };
 

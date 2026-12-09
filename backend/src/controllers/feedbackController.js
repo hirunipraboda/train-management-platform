@@ -3,9 +3,15 @@ import { sendSuccess } from '../utils/apiResponse.js';
 
 export const getFeedback = async (req, res, next) => {
   try {
-    const { trainId, routeId } = req.query;
-    const list = await feedbackService.getAllFeedback({ trainId, routeId });
-    return sendSuccess(res, list);
+    const { trainId, routeId, page, limit } = req.query;
+    const { items, meta } = await feedbackService.getAllFeedback({
+      trainId,
+      routeId,
+      page,
+      limit,
+      paginated: true,
+    });
+    return sendSuccess(res, items, 200, meta);
   } catch (error) {
     next(error);
   }
@@ -33,7 +39,18 @@ export const getFeedbackSummary = async (req, res, next) => {
 
 export const createFeedback = async (req, res, next) => {
   try {
-    const { trainId, routeId, rating, punctualityRating, cleanlinessRating, comfortRating, staffServiceRating, comment } = req.body;
+    const {
+      trainId,
+      routeId,
+      rating,
+      punctualityRating,
+      cleanlinessRating,
+      comfortRating,
+      staffServiceRating,
+      comment,
+      travelDate,
+      travelClass,
+    } = req.body;
     const created = await feedbackService.createFeedback({
       trainId,
       routeId,
@@ -43,6 +60,8 @@ export const createFeedback = async (req, res, next) => {
       comfortRating,
       staffServiceRating,
       comment,
+      travelDate,
+      travelClass,
     });
     return sendSuccess(res, created, 201);
   } catch (error) {

@@ -90,3 +90,30 @@ backend/
 - `POST /api/feedback` - Submit train review and rating
 - `GET /api/feedback/train/:trainId` - Get feedback for a specific train
 - `GET /api/feedback/summary/:trainId` - Get calculated rating summary and category averages
+
+---
+
+## Production Database Reliability, Backup & Recovery Checklist
+
+### Implemented in Application Code
+- **Fail-fast startup (`src/config/db.js`, `src/server.js`):** Refuses to start in `NODE_ENV=production` if `MONGODB_URI` is missing or unreachable.
+- **Health & readiness probes:**
+  - `GET /api/health` — Liveness probe (`200` when Express is running).
+  - `GET /api/health/ready` — Readiness probe (`200` when MongoDB is connected, `503` when disconnected).
+- **Connection pooling & timeouts:** `maxPoolSize: 20`, `minPoolSize: 2`, `serverSelectionTimeoutMS: 5000`, `connectTimeoutMS: 10000`, `socketTimeoutMS: 45000`, `retryWrites: true`.
+- **Transaction safety (`src/utils/transactionHelper.js`):** Booking creation, seat locking, payment confirmation, ticket issuance, and cancellations execute inside MongoDB transactions and fail safely (`503`) in production if the target MongoDB cluster does not support replica-set transactions.
+- **Graceful shutdown:** Handles `SIGTERM` and `SIGINT` by closing the HTTP server and disconnecting Mongoose cleanly.
+
+### Manual Actions Required in MongoDB Atlas Console (Not Automated in Code)
+> The items below **must** be configured and verified directly in MongoDB Atlas before production launch:
+
+1. **Automated Backups (M10+ Dedicated Cluster):**
+   - Enable **Cloud Backup** with daily snapshots (recommended retention: 7 daily, 4 weekly, 12 monthly snapshots).
+   - Note: Free-tier `M0` clusters do **not** include automated Cloud Backup or Point-in-Time Recovery; upgrade to `M10+` for production SLAs or schedule external `mongodump` jobs to encrypted object storage.
+2. **Point-in-Time Recovery (PITR):**
+   - Enable Continuous Cloud Backup / PITR (available on `M10+`) with at least a 24–72 hour restore window to recover from accidental writes or corruption.
+3. **Restore Procedure & Periodic Drills:**
+   - Document and test restoring a snapshot into a **separate staging cluster** at least once per quarter; verify `bookings`, `tickets`, `payments`, `users`, and `seatinventories` counts and index integrity before promoting.
+4. **Network & Access Restrictions:**
+   - Remove `0.0.0.0/0` from Atlas Network Access; allowlist only Render static outbound IPs (or VPC peering/PrivateLink).
+   - Use a dedicated least-privilege database user (`readWrite` on `traintrack_db` only, not `atlasAdmin`), and maintain separate Atlas databases/clusters for development vs. production.

@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import { scheduleService } from '../services/scheduleService';
 import { stationService } from '../services/stationService';
 import { trainService } from '../services/trainService';
@@ -25,6 +26,7 @@ const BookingPage = () => {
   const { scheduleId } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { user, loading: authLoading, isAuthenticated } = useAuth();
 
   const paramOrigin = searchParams.get('origin');
   const paramDest = searchParams.get('destination');
@@ -45,6 +47,40 @@ const BookingPage = () => {
   const [primaryName, setPrimaryName] = useState('');
   const [primaryEmail, setPrimaryEmail] = useState('');
   const [primaryPhone, setPrimaryPhone] = useState('');
+  const [profileAutofilled, setProfileAutofilled] = useState(false);
+  const editedFieldsRef = useRef({ name: false, email: false, phone: false });
+  const hydratedUserIdRef = useRef(null);
+
+  // Autofill primary passenger details from authenticated account without overwriting manual edits
+  useEffect(() => {
+    if (!isAuthenticated || !user) return;
+
+    const currentUserId = user._id || user.id || user.email || 'authenticated';
+    if (hydratedUserIdRef.current === currentUserId) return;
+
+    let appliedAny = false;
+    const profileName = typeof user.fullName === 'string' ? user.fullName.trim() : '';
+    const profileEmail = typeof user.email === 'string' ? user.email.trim() : '';
+    const profilePhone = typeof user.phone === 'string' ? user.phone.trim() : '';
+
+    if (!editedFieldsRef.current.name && profileName) {
+      setPrimaryName((prev) => (prev ? prev : profileName));
+      appliedAny = true;
+    }
+    if (!editedFieldsRef.current.email && profileEmail) {
+      setPrimaryEmail((prev) => (prev ? prev : profileEmail));
+      appliedAny = true;
+    }
+    if (!editedFieldsRef.current.phone && profilePhone) {
+      setPrimaryPhone((prev) => (prev ? prev : profilePhone));
+      appliedAny = true;
+    }
+
+    hydratedUserIdRef.current = currentUserId;
+    if (appliedAny) {
+      setProfileAutofilled(true);
+    }
+  }, [isAuthenticated, user]);
 
   // Fare Preview State
   const [fareLoading, setFareLoading] = useState(false);
@@ -330,9 +366,21 @@ const BookingPage = () => {
 
               {/* Step 4: Primary Passenger Details */}
               <div className="space-y-3 pt-4 border-t border-gray-100">
-                <label className="block text-xs font-bold uppercase tracking-wider text-gray-500">
-                  4. Primary Passenger Contact Information
-                </label>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-gray-500">
+                    4. Primary Passenger Contact Information
+                  </label>
+                  {authLoading ? (
+                    <span className="text-[11px] font-medium text-slate-400">
+                      Loading account details...
+                    </span>
+                  ) : profileAutofilled ? (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                      <CheckCircle2 className="w-3 h-3" />
+                      <span>Pre-filled from your account · editable</span>
+                    </span>
+                  ) : null}
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block text-[11px] font-semibold text-gray-600 mb-1">
@@ -343,7 +391,10 @@ const BookingPage = () => {
                       required
                       placeholder="e.g. Kasun Perera"
                       value={primaryName}
-                      onChange={(e) => setPrimaryName(e.target.value)}
+                      onChange={(e) => {
+                        editedFieldsRef.current.name = true;
+                        setPrimaryName(e.target.value);
+                      }}
                       className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none"
                     />
                   </div>
@@ -356,7 +407,10 @@ const BookingPage = () => {
                       required
                       placeholder="passenger@example.com"
                       value={primaryEmail}
-                      onChange={(e) => setPrimaryEmail(e.target.value)}
+                      onChange={(e) => {
+                        editedFieldsRef.current.email = true;
+                        setPrimaryEmail(e.target.value);
+                      }}
                       className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none"
                     />
                   </div>
@@ -369,7 +423,10 @@ const BookingPage = () => {
                       required
                       placeholder="0771234567"
                       value={primaryPhone}
-                      onChange={(e) => setPrimaryPhone(e.target.value)}
+                      onChange={(e) => {
+                        editedFieldsRef.current.phone = true;
+                        setPrimaryPhone(e.target.value);
+                      }}
                       className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none"
                     />
                   </div>

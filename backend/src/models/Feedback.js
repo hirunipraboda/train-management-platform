@@ -48,10 +48,24 @@ const feedbackSchema = new mongoose.Schema(
       maxlength: [500, 'Comment cannot exceed 500 characters'],
       default: '',
     },
+    travelDate: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    travelClass: {
+      type: String,
+      trim: true,
+      default: '',
+    },
   },
   {
     timestamps: true,
   }
 );
+
+feedbackSchema.index({ trainId: 1, createdAt: -1 });
+feedbackSchema.index({ rating: 1, createdAt: -1 });
+feedbackSchema.index({ createdAt: -1 });
 
 export const Feedback = mongoose.model('Feedback', feedbackSchema);

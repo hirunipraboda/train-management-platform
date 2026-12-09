@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { trackingService } from '../services/trackingService';
 
-export const useLiveTracking = ({ pollingInterval = 8000 } = {}) => {
+export const useLiveTracking = ({ pollingInterval = 30000, enabled = true } = {}) => {
   const [trains, setTrains] = useState([]);
   const [routes, setRoutes] = useState([]);
   const [stations, setStations] = useState([]);
@@ -13,18 +13,19 @@ export const useLiveTracking = ({ pollingInterval = 8000 } = {}) => {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [lastUpdated, setLastUpdated] = useState(new Date());
+  const [lastUpdated, setLastUpdated] = useState(null);
 
-  const [statusFilter, setStatusFilter] = useState('ALL'); // ALL, ON_TIME, DELAYED, STOPPED
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [locationTypeFilter, setLocationTypeFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRouteFilter, setSelectedRouteFilter] = useState('');
 
   const timerRef = useRef(null);
   const isMountedRef = useRef(true);
 
-  // Fetch initial static/semi-static data (stations & routes)
   useEffect(() => {
     isMountedRef.current = true;
+    if (!enabled) return () => { isMountedRef.current = false; };
 
     const fetchBaseData = async () => {
       try {
@@ -48,23 +49,27 @@ export const useLiveTracking = ({ pollingInterval = 8000 } = {}) => {
     return () => {
       isMountedRef.current = false;
     };
-  }, []);
+  }, [enabled]);
 
-  // Poll live train positions
   const fetchLiveTrains = useCallback(async (isInitial = false) => {
     if (isInitial) setLoading(true);
     try {
-      const data = await trackingService.getLiveTrains();
+      const [data, statusData] = await Promise.all([
+        trackingService.getLiveTrains(),
+        trackingService.getTrackingStatus().catch(() => null),
+      ]);
       if (!isMountedRef.current) return;
 
       setTrains(data);
+      if (statusData) setStatusMeta(statusData);
       setLastUpdated(new Date());
       setError('');
 
-      // Keep selected train synced with updated coordinates
       setSelectedTrain((currentSelected) => {
         if (!currentSelected) return null;
-        const updated = data.find((t) => t.id === currentSelected.id || t.trainNumber === currentSelected.trainNumber);
+        const updated = data.find(
+          (t) => t.id === currentSelected.id || t.trainNumber === currentSelected.trainNumber
+        );
         return updated || currentSelected;
       });
     } catch (err) {
@@ -78,13 +83,14 @@ export const useLiveTracking = ({ pollingInterval = 8000 } = {}) => {
     }
   }, []);
 
-  // Set up polling interval with clean teardown
   useEffect(() => {
+    if (!enabled) return undefined;
     fetchLiveTrains(true);
 
+    const effectiveInterval = statusMeta?.recommendedPollingMs || pollingInterval;
     timerRef.current = setInterval(() => {
       fetchLiveTrains(false);
-    }, pollingInterval);
+    }, effectiveInterval);
 
     return () => {
       if (timerRef.current) {
@@ -92,23 +98,23 @@ export const useLiveTracking = ({ pollingInterval = 8000 } = {}) => {
         timerRef.current = null;
       }
     };
-  }, [fetchLiveTrains, pollingInterval]);
+  }, [enabled, fetchLiveTrains, pollingInterval, statusMeta?.recommendedPollingMs]);
 
-  // Fetch full details when a train is selected
   useEffect(() => {
     if (!selectedTrain) {
       setSelectedTrainDetails(null);
       return;
     }
 
-    trackingService.getTrainTracking(selectedTrain.id || selectedTrain.trainNumber)
+    trackingService
+      .getTrainTracking(selectedTrain.id || selectedTrain.trainNumber)
       .then((details) => {
         if (isMountedRef.current) {
           setSelectedTrainDetails(details);
         }
       })
       .catch((err) => console.warn('Could not fetch train details:', err));
-  }, [selectedTrain?.id, selectedTrain?.lastUpdated]);
+  }, [selectedTrain?.id, selectedTrain?.sourceTimestamp]);
 
   const selectTrain = (train) => {
     setSelectedStation(null);
@@ -126,23 +132,24 @@ export const useLiveTracking = ({ pollingInterval = 8000 } = {}) => {
     setSelectedStation(null);
   };
 
-  // Filtered trains
   const filteredTrains = trains.filter((train) => {
-    // Status filter
-    if (statusFilter !== 'ALL' && train.status !== statusFilter) {
+    if (statusFilter !== 'ALL' && train.operationalStatus !== statusFilter) {
       return false;
     }
-    // Route filter
+    if (locationTypeFilter !== 'ALL' && train.locationType !== locationTypeFilter) {
+      return false;
+    }
     if (selectedRouteFilter && train.routeId !== selectedRouteFilter) {
       return false;
     }
-    // Search query
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
       const matchNumber = train.trainNumber?.toLowerCase().includes(q);
       const matchName = train.trainName?.toLowerCase().includes(q);
       const matchRoute = train.routeName?.toLowerCase().includes(q);
-      const matchStation = train.currentStation?.toLowerCase().includes(q) || train.nextStation?.toLowerCase().includes(q);
+      const matchStation =
+        train.currentStation?.toLowerCase().includes(q) ||
+        train.nextStation?.toLowerCase().includes(q);
       if (!matchNumber && !matchName && !matchRoute && !matchStation) return false;
     }
     return true;
@@ -162,6 +169,8 @@ export const useLiveTracking = ({ pollingInterval = 8000 } = {}) => {
     lastUpdated,
     statusFilter,
     setStatusFilter,
+    locationTypeFilter,
+    setLocationTypeFilter,
     searchQuery,
     setSearchQuery,
     selectedRouteFilter,

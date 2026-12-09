@@ -9,6 +9,14 @@ export const sendSuccess = (res, data, statusCode = 200, meta = null) => {
   };
   if (meta) {
     payload.meta = meta;
+    if (typeof meta.page === 'number' && typeof meta.limit === 'number') {
+      payload.pagination = {
+        page: meta.page,
+        limit: meta.limit,
+        total: meta.total ?? 0,
+        totalPages: meta.totalPages ?? 1,
+      };
+    }
   }
   return res.status(statusCode).json(payload);
 };

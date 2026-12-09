@@ -1,494 +1,298 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
-import { stationService } from '../services/stationService';
+import React, { useState, useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import heroBridgeImg from '../assets/hero-nine-arch-bridge.jpg';
+import ScrollReveal from '../components/ScrollReveal';
+import QuickAccessSection from '../components/home/QuickAccessSection';
+import RailwayHistorySection from '../components/home/RailwayHistorySection';
+import FamousTrainsSection from '../components/home/FamousTrainsSection';
+import RailwayNetworkSection from '../components/home/RailwayNetworkSection';
+import PlanJourneySection from '../components/home/PlanJourneySection';
+import LiveTrackingSection from '../components/home/LiveTrackingSection';
+import FinalCtaSection from '../components/home/FinalCtaSection';
 import {
-  Search,
-  Clock,
-  MapPin,
-  Calendar,
-  Compass,
-  ArrowRightLeft,
-  ArrowRight,
   Train,
-  DollarSign,
-  ShieldCheck,
-  CheckCircle2,
-  AlertCircle,
-  Sparkles,
-  Radio,
   Ticket,
+  Route as RouteIcon,
+  ChevronDown,
 } from 'lucide-react';
-import { useLiveTracking } from '../hooks/useLiveTracking';
-import TrackingMap from '../components/tracking/TrackingMap';
 
-const QUICK_ROUTES = [
-  { from: 'Colombo Fort', to: 'Kandy', line: 'Main Line', time: '2h 55m' },
-  { from: 'Colombo Fort', to: 'Galle', line: 'Coastal Line', time: '2h 15m' },
-  { from: 'Colombo Fort', to: 'Jaffna', line: 'Northern Line (Yal Devi)', time: '6h 30m' },
-  { from: 'Colombo Fort', to: 'Matara', line: 'Coastal Line', time: '2h 45m' },
-];
+const useCountUp = (target, duration = 1100) => {
+  const prefersReducedMotion =
+    typeof window !== 'undefined' &&
+    window.matchMedia &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const HomePage = () => {
-  const navigate = useNavigate();
-  const [stations, setStations] = useState([]);
-  const [from, setFrom] = useState('Colombo Fort');
-  const [to, setTo] = useState('Kandy');
-  const [date, setDate] = useState('2026-09-04');
-  const [trainType, setTrainType] = useState('');
-  const [errorNotice, setErrorNotice] = useState('');
-
-  const {
-    trains: liveTrains,
-    routes: trackingRoutes,
-    stations: trackingStations,
-    selectedTrain,
-    selectTrain,
-    clearSelection,
-    refresh: refreshTracking,
-    lastUpdated: trackingLastUpdated,
-    loading: trackingLoading,
-  } = useLiveTracking({ pollingInterval: 8000 });
+  const [count, setCount] = useState(() => (prefersReducedMotion ? target : 0));
 
   useEffect(() => {
-    stationService.getAllStations()
-      .then((data) => setStations(data))
-      .catch((err) => console.error(err));
+    if (prefersReducedMotion) {
+      setCount(target);
+      return;
+    }
+
+    let frameId;
+    const startTime = performance.now();
+
+    const step = (now) => {
+      const progress = Math.min((now - startTime) / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setCount(Math.round(eased * target));
+      if (progress < 1) {
+        frameId = requestAnimationFrame(step);
+      }
+    };
+
+    frameId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frameId);
+  }, [target, duration, prefersReducedMotion]);
+
+  return count;
+};
+
+const HomePage = () => {
+  const networkKm = useCountUp(1508);
+  const dailyTrains = useCountUp(300);
+
+  const videoRef = useRef(null);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false
+  );
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(max-width: 767px)').matches
+      : false
+  );
+  const [videoReady, setVideoReady] = useState(false);
+  const [videoFallback, setVideoFallback] = useState(() => {
+    if (typeof navigator !== 'undefined' && navigator.connection) {
+      const { saveData, effectiveType } = navigator.connection;
+      if (saveData || effectiveType === 'slow-2g' || effectiveType === '2g') {
+        return true;
+      }
+    }
+    return false;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+
+    const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const mobileQuery = window.matchMedia('(max-width: 767px)');
+
+    const handleMotionChange = (e) => setPrefersReducedMotion(e.matches);
+    const handleMobileChange = (e) => setIsMobileViewport(e.matches);
+
+    motionQuery.addEventListener('change', handleMotionChange);
+    mobileQuery.addEventListener('change', handleMobileChange);
+
+    return () => {
+      motionQuery.removeEventListener('change', handleMotionChange);
+      mobileQuery.removeEventListener('change', handleMobileChange);
+    };
   }, []);
 
-  const handleSwap = () => {
-    const temp = from;
-    setFrom(to);
-    setTo(temp);
-  };
+  const shouldShowVideo = !prefersReducedMotion && !isMobileViewport && !videoFallback;
 
-  const handleSearch = (e) => {
-    if (e) e.preventDefault();
-    if (!from || !to) {
-      setErrorNotice('Please select both departure and destination stations.');
-      return;
-    }
-    if (from === to) {
-      setErrorNotice('Departure and destination stations cannot be the same.');
-      return;
-    }
-    setErrorNotice('');
-    const query = new URLSearchParams({
-      from,
-      to,
-      date,
-      ...(trainType ? { trainType } : {}),
-    }).toString();
-    navigate(`/routes?${query}`);
-  };
+  useEffect(() => {
+    if (!shouldShowVideo || !videoRef.current) return;
 
-  const setQuickRoute = (route) => {
-    setFrom(route.from);
-    setTo(route.to);
-    setErrorNotice('');
-  };
+    const videoEl = videoRef.current;
+    videoEl.muted = true;
+    const playPromise = videoEl.play();
+
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {
+        setVideoFallback(true);
+      });
+    }
+    const handleVisibilityChange = () => {
+      if (!videoRef.current) return;
+      if (document.hidden) {
+        videoRef.current.pause();
+      } else {
+        videoRef.current.play()?.catch(() => {});
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [shouldShowVideo]);
 
   return (
-    <div className="bg-[#F8FAFC] space-y-10 pb-16">
-      {/* Full Background Hero Section with Nine Arch Bridge */}
-      <div
-        className="text-white py-14 sm:py-16 px-4 sm:px-6 lg:px-8 border-b border-slate-800 relative overflow-hidden bg-cover bg-center"
-        style={{
-          backgroundImage: `url(${heroBridgeImg})`,
-        }}
-      >
-        {/* Dark Navy Atmospheric Gradient Overlay */}
-        <div className="absolute inset-0 bg-gradient-to-r from-[#0B1A2C]/95 via-[#0B1A2C]/85 to-[#0B1A2C]/80 backdrop-blur-[0.5px]"></div>
+    <div className="bg-[#F5F7FA] space-y-14 sm:space-y-16 pb-16">
+      {/* 1. Hero Section – Cinematic Sri Lankan Railway Video Experience */}
+      <section className="relative overflow-hidden bg-[#081725] text-white border-b border-slate-800/80 min-h-[580px] sm:min-h-[660px] lg:min-h-[min(88vh,860px)] flex items-center">
+        {/* Poster / Fallback Image (renders immediately; used on mobile, reduced motion, or autoplay block) */}
+        <img
+          src={heroBridgeImg}
+          alt="Sri Lankan passenger train crossing the Nine Arch Bridge in the hill country"
+          fetchPriority="high"
+          className={`absolute inset-0 w-full h-full object-cover object-center ${
+            !shouldShowVideo && !prefersReducedMotion ? 'animate-hero-zoom' : ''
+          }`}
+        />
 
-        <div className="max-w-7xl mx-auto flex flex-col lg:flex-row items-center justify-between gap-8 relative z-10">
-          {/* Left Column: Heading & Text */}
-          <div className="space-y-3.5 max-w-2xl text-center lg:text-left">
-            <div className="inline-flex items-center gap-2 text-xs font-bold text-emerald-400 tracking-wider uppercase bg-emerald-950/80 border border-emerald-800/80 px-3 py-1 rounded-full shadow-sm">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-              <span>Official Sri Lanka Railways Transit System</span>
-            </div>
+        {/* Cinematic Sri Lankan Railway Background Video (Desktop & Tablet) */}
+        {shouldShowVideo && (
+          <video
+            ref={videoRef}
+            autoPlay
+            muted
+            loop
+            playsInline
+            preload="metadata"
+            poster={heroBridgeImg}
+            disablePictureInPicture
+            disableRemotePlayback
+            aria-hidden="true"
+            tabIndex={-1}
+            onPlaying={() => setVideoReady(true)}
+            onError={() => setVideoFallback(true)}
+            className={`absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-1000 ease-out pointer-events-none ${
+              videoReady ? 'opacity-100' : 'opacity-0'
+            }`}
+          >
+            <source src="/videos/sri-lanka-railway-hero.mp4" type="video/mp4" />
+          </video>
+        )}
 
-            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-white leading-tight drop-shadow-sm">
-              TrainTrack Sri Lanka
-            </h1>
+        {/* Balanced Dark Navy Gradient Overlays – strong left legibility, clear train & ocean scenery */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-r from-[#081725]/92 via-[#081725]/55 via-55% to-[#081725]/15"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-t from-[#081725]/70 via-transparent via-35% to-[#081725]/25"
+        />
 
-            <p className="text-base sm:text-lg text-emerald-300 font-semibold italic drop-shadow-sm">
-              "Plan. Travel. Improve."
-            </p>
-
-            <p className="text-xs sm:text-sm text-slate-200 leading-relaxed max-w-xl">
-              Real-time railway operations, timetable lookups, official gazetted fare estimates, and transparent incident reporting for Sri Lankan railway commuters.
-            </p>
-
-            <div className="pt-2 flex flex-wrap items-center justify-center lg:justify-start gap-3">
-              <Link
-                to="/booking"
-                className="inline-flex items-center gap-2 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-xs sm:text-sm px-5 py-2.5 rounded-xl shadow-lg transition-all"
+        <div className="max-w-[1400px] mx-auto w-full px-5 sm:px-8 lg:px-12 xl:px-14 pt-14 pb-20 sm:pt-16 sm:pb-24 lg:py-20 relative z-10">
+          <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-10 lg:gap-10 xl:gap-14">
+            {/* Left Column (~60%): Main Introduction */}
+            <div className="lg:col-span-7 flex flex-col items-start text-left">
+              <div
+                style={{ animationDelay: '60ms' }}
+                className="animate-hero-fade-up inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-[11px] sm:text-xs font-semibold tracking-[0.08em] uppercase text-slate-100 shadow-sm"
               >
-                <Ticket className="w-4 h-4 text-slate-950" />
-                <span>Book Train Tickets</span>
-              </Link>
+                <span className="w-2 h-2 rounded-full bg-[#10B981] shrink-0" />
+                <span>Sri Lanka Railway Information Platform</span>
+              </div>
 
-              <Link
-                to="/live-tracking"
-                className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 text-white font-semibold text-xs sm:text-sm px-4 py-2.5 rounded-xl border border-white/20 backdrop-blur-sm transition-all"
+              <h1
+                style={{ animationDelay: '140ms' }}
+                className="animate-hero-fade-up mt-6 text-[36px] sm:text-[46px] md:text-[52px] lg:text-[56px] xl:text-[66px] 2xl:text-[70px] font-bold tracking-[-0.03em] text-white leading-[1.07] drop-shadow-sm"
               >
-                <Radio className="w-4 h-4 text-emerald-400 animate-pulse" />
-                <span>Live Map</span>
-              </Link>
-            </div>
-          </div>
+                <span className="block sm:whitespace-nowrap">Discover Sri Lanka</span>
+                <span className="block text-[#10B981]">by Train.</span>
+              </h1>
 
-          {/* Right Column: Metric Badges & Location Tag */}
-          <div className="flex flex-col sm:flex-row lg:flex-col items-center lg:items-end gap-3 shrink-0">
-            <div className="flex items-center gap-3">
-              <div className="bg-[#0B1A2C]/80 backdrop-blur-md border border-slate-600/70 rounded-xl px-5 py-3 shadow-lg min-w-[150px] text-center lg:text-left">
-                <span className="text-[10px] uppercase font-bold text-slate-300 tracking-wider block">
-                  Active Network
-                </span>
-                <span className="text-lg font-black text-white">1,508+ KM</span>
-              </div>
-
-              <div className="bg-[#0B1A2C]/80 backdrop-blur-md border border-slate-600/70 rounded-xl px-5 py-3 shadow-lg min-w-[150px] text-center lg:text-left">
-                <span className="text-[10px] uppercase font-bold text-slate-300 tracking-wider block">
-                  Daily Services
-                </span>
-                <span className="text-lg font-black text-emerald-400">300+ Trains</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Plan Your Journey Section */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-700 uppercase tracking-wider mb-1">
-              <Compass className="w-3.5 h-3.5 text-blue-600" />
-              <span>Passenger Timetable & Route Planner</span>
-            </div>
-            <h2 className="text-2xl font-extrabold text-[#0B1A2C] tracking-tight">
-              Plan Your Journey
-            </h2>
-            <p className="text-xs text-gray-500 mt-0.5">
-              Select origin, destination, and departure date to find matching express, intercity, and slow trains.
-            </p>
-          </div>
-
-          {/* Quick Route Shortcuts */}
-          <div className="hidden lg:flex items-center gap-2">
-            <span className="text-xs text-gray-400 font-medium mr-1">Popular:</span>
-            {QUICK_ROUTES.map((qr) => (
-              <button
-                key={`${qr.from}-${qr.to}`}
-                type="button"
-                onClick={() => setQuickRoute(qr)}
-                className={`text-xs px-3 py-1 rounded-full border transition-colors ${
-                  from === qr.from && to === qr.to
-                    ? 'bg-[#0B1A2C] text-white border-[#0B1A2C] font-semibold'
-                    : 'bg-white text-gray-700 border-gray-200 hover:bg-slate-50'
-                }`}
+              <p
+                style={{ animationDelay: '220ms' }}
+                className="animate-hero-fade-up mt-5 text-[15px] sm:text-[17px] lg:text-[18px] font-normal text-slate-100/90 leading-[1.65] max-w-[600px]"
               >
-                {qr.from.replace('Colombo ', '')} → {qr.to}
-              </button>
-            ))}
-          </div>
-        </div>
+                From misty mountain landscapes to breathtaking coastal journeys, explore the beauty of Sri Lanka through its railway network.
+              </p>
 
-        {/* Main Plan Your Journey Interactive Form Card */}
-        <div className="bg-white rounded-xl border border-gray-200 p-6 sm:p-8 shadow-sm space-y-6">
-          {errorNotice && (
-            <div className="p-3 bg-red-50 text-red-700 text-xs rounded-lg border border-red-200 flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{errorNotice}</span>
-            </div>
-          )}
-
-          <form onSubmit={handleSearch} className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-11 gap-4 items-center">
-              {/* Departure Station */}
-              <div className="md:col-span-5">
-                <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5 flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-blue-600"></span>
-                  <span>From (Departure Station)</span>
-                </label>
-                <select
-                  value={from}
-                  onChange={(e) => { setFrom(e.target.value); setErrorNotice(''); }}
-                  className="w-full p-3 bg-slate-50 border border-gray-300 rounded-lg text-sm font-semibold text-gray-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0B1A2C]"
+              {/* Primary & Secondary CTAs */}
+              <div
+                style={{ animationDelay: '300ms' }}
+                className="animate-hero-fade-up mt-8 w-full sm:w-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5"
+              >
+                <Link
+                  to="/booking"
+                  className="group inline-flex items-center justify-center gap-2.5 h-[52px] px-7 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white font-semibold text-[15px] leading-none shadow-lg shadow-emerald-950/40 hover:shadow-xl hover:shadow-emerald-950/50 hover:-translate-y-0.5 transition-all duration-300 active:translate-y-0 whitespace-nowrap"
                 >
-                  {stations.map((s) => (
-                    <option key={s._id} value={s.name}>
-                      {s.name} ({s.code}) — {s.province}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                  <Ticket className="w-[18px] h-[18px] shrink-0 transition-transform duration-300 group-hover:scale-110" />
+                  <span>Plan Your Journey</span>
+                </Link>
 
-              {/* Station Swap Button */}
-              <div className="md:col-span-1 flex justify-center pt-5">
-                <button
-                  type="button"
-                  onClick={handleSwap}
-                  className="w-10 h-10 rounded-full bg-slate-100 hover:bg-slate-200 text-gray-700 flex items-center justify-center transition-colors border border-gray-300 shadow-sm"
-                  title="Swap departure and destination"
-                  aria-label="Swap departure and destination"
+                <Link
+                  to="/routes"
+                  className="group inline-flex items-center justify-center gap-2.5 h-[52px] px-6 rounded-xl bg-white/10 hover:bg-white/[0.18] backdrop-blur-md text-white font-semibold text-[15px] leading-none border border-white/25 hover:border-white/45 hover:-translate-y-0.5 transition-all duration-300 active:translate-y-0 whitespace-nowrap"
                 >
-                  <ArrowRightLeft className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Destination Station */}
-              <div className="md:col-span-5">
-                <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5 flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-rose-600"></span>
-                  <span>To (Destination Station)</span>
-                </label>
-                <select
-                  value={to}
-                  onChange={(e) => { setTo(e.target.value); setErrorNotice(''); }}
-                  className="w-full p-3 bg-slate-50 border border-gray-300 rounded-lg text-sm font-semibold text-gray-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0B1A2C]"
-                >
-                  {stations.map((s) => (
-                    <option key={s._id} value={s.name}>
-                      {s.name} ({s.code}) — {s.province}
-                    </option>
-                  ))}
-                </select>
+                  <RouteIcon className="w-[18px] h-[18px] shrink-0 text-emerald-400 transition-transform duration-300 group-hover:translate-x-0.5" />
+                  <span>Explore Train Routes</span>
+                </Link>
               </div>
             </div>
 
-            {/* Travel Date & Filter Options */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-gray-100">
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5 flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-gray-400" />
-                  <span>Travel Date</span>
-                </label>
-                <input
-                  type="date"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-lg text-xs font-medium text-gray-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0B1A2C]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5 flex items-center gap-1.5">
-                  <Train className="w-3.5 h-3.5 text-gray-400" />
-                  <span>Train Type / Service</span>
-                </label>
-                <select
-                  value={trainType}
-                  onChange={(e) => setTrainType(e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-lg text-xs font-medium text-gray-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0B1A2C]"
-                >
-                  <option value="">All Services (Express, Intercity, Slow)</option>
-                  <option value="Express">Express Trains</option>
-                  <option value="Intercity">Intercity AC Services</option>
-                  <option value="Normal">Normal Slow Trains</option>
-                </select>
-              </div>
-
-              <div className="flex items-end">
-                <button
-                  type="submit"
-                  className="w-full inline-flex items-center justify-center gap-2 bg-[#0B1A2C] hover:bg-slate-800 text-white font-bold text-xs py-3 px-6 rounded-lg shadow-sm transition-colors"
-                >
-                  <Search className="w-4 h-4" />
-                  <span>Find Train Schedules</span>
-                </button>
-              </div>
-            </div>
-          </form>
-
-          {/* Quick Route Highlights Cards */}
-          <div className="pt-4 border-t border-gray-100">
-            <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-3">
-              Popular Railway Corridors
-            </span>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {QUICK_ROUTES.map((route) => (
-                <div
-                  key={route.to}
-                  onClick={() => setQuickRoute(route)}
-                  className="p-3.5 bg-slate-50 hover:bg-blue-50/50 rounded-lg border border-gray-200 hover:border-blue-300 cursor-pointer transition-all flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="flex items-center justify-between text-[11px] text-gray-500 mb-1">
-                      <span>{route.line}</span>
-                      <span className="font-semibold text-slate-700 flex items-center gap-0.5">
-                        <Clock className="w-3 h-3 text-gray-400" /> {route.time}
-                      </span>
-                    </div>
-                    <div className="font-bold text-xs text-gray-900">
-                      {route.from} → {route.to}
+            {/* Right Column (~40%): Connected Glassmorphism Railway Statistics Panel */}
+            <div
+              style={{ animationDelay: '360ms' }}
+              className="animate-hero-fade-right lg:col-span-5 w-full sm:max-w-[460px] lg:max-w-[440px] xl:max-w-[470px] lg:justify-self-end"
+            >
+              <div className="bg-[#081725]/55 backdrop-blur-xl border border-white/15 rounded-2xl p-1.5 sm:p-2 shadow-2xl shadow-black/30">
+                <div className="grid grid-cols-2 divide-x divide-white/10">
+                  <div className="group px-3.5 py-4 sm:px-5 sm:py-5 lg:px-4 xl:px-6 xl:py-6 rounded-l-xl hover:bg-white/[0.06] transition-colors duration-300 flex flex-col justify-between gap-3.5">
+                    <span className="w-9 h-9 rounded-xl bg-[#10B981]/20 border border-[#10B981]/30 text-[#10B981] flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-105">
+                      <RouteIcon className="w-[18px] h-[18px]" />
+                    </span>
+                    <div>
+                      <div className="text-[20px] sm:text-[26px] lg:text-[22px] xl:text-[28px] font-bold text-white tracking-tight leading-none tabular-nums whitespace-nowrap">
+                        {networkKm.toLocaleString()}+ KM
+                      </div>
+                      <div className="text-xs sm:text-[13px] font-medium text-slate-300 mt-1.5">
+                        Railway Network
+                      </div>
                     </div>
                   </div>
-                  <div className="mt-2 flex items-center justify-between text-[11px] text-blue-600 font-semibold">
-                    <span>Select route</span>
-                    <ArrowRight className="w-3 h-3" />
+
+                  <div className="group px-3.5 py-4 sm:px-5 sm:py-5 lg:px-4 xl:px-6 xl:py-6 rounded-r-xl hover:bg-white/[0.06] transition-colors duration-300 flex flex-col justify-between gap-3.5">
+                    <span className="w-9 h-9 rounded-xl bg-[#2563EB]/25 border border-[#2563EB]/40 text-blue-300 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-105">
+                      <Train className="w-[18px] h-[18px]" />
+                    </span>
+                    <div>
+                      <div className="text-[20px] sm:text-[26px] lg:text-[22px] xl:text-[28px] font-bold text-[#10B981] tracking-tight leading-none tabular-nums whitespace-nowrap">
+                        {dailyTrains}+ Trains
+                      </div>
+                      <div className="text-xs sm:text-[13px] font-medium text-slate-300 mt-1.5">
+                        Daily Services
+                      </div>
+                    </div>
                   </div>
                 </div>
-              ))}
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Live Train Tracking Map Section */}
-        <div className="bg-white rounded-xl border border-gray-200 p-6 sm:p-8 shadow-sm space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 uppercase tracking-wider mb-1">
-                <Radio className="w-3.5 h-3.5 text-emerald-600 animate-pulse" />
-                <span>Live Railway Tracking Map</span>
-              </div>
-              <h2 className="text-2xl font-extrabold text-[#0B1A2C] tracking-tight">
-                Track Trains in Real-Time
-              </h2>
-              <p className="text-xs text-gray-500 mt-0.5">
-                Interactive Sri Lanka railway network with simulated live train positions and track corridors.
-              </p>
-            </div>
+        {/* Scroll-down indicator */}
+        <a
+          href="#quick-access"
+          aria-label="Scroll to railway services"
+          className="group hidden sm:inline-flex flex-col items-center gap-1 absolute bottom-6 left-1/2 -translate-x-1/2 z-10 text-xs font-medium text-slate-200/90 hover:text-white transition-colors"
+        >
+          <span>Scroll to explore</span>
+          <ChevronDown className="w-4 h-4 text-emerald-400 transition-transform duration-300 group-hover:translate-y-0.5" />
+        </a>
+      </section>
 
-            <div className="flex items-center gap-2">
-              <Link
-                to="/live-tracking"
-                className="inline-flex items-center gap-2 px-4 py-2 bg-[#0B1A2C] hover:bg-slate-800 text-white text-xs font-bold rounded-lg transition-all shadow-sm"
-              >
-                <span>Full Screen Live Map</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-          </div>
+      {/* 2. Quick Access / Railway Services */}
+      <QuickAccessSection />
 
-          {/* Embedded Map */}
-          <TrackingMap
-            trains={liveTrains}
-            routes={trackingRoutes}
-            stations={trackingStations}
-            selectedTrain={selectedTrain}
-            onSelectTrain={selectTrain}
-            height="440px"
-          />
+      {/* 3. History of Sri Lankan Railways */}
+      <ScrollReveal>
+        <RailwayHistorySection />
+      </ScrollReveal>
 
-          {/* Train Cards Selector */}
-          <div>
-            <div className="flex items-center justify-between text-xs text-gray-500 mb-2">
-              <span className="font-semibold text-gray-700">
-                Active Trains ({liveTrains.length}) — Click any train to focus on map:
-              </span>
-              <span className="text-[11px] text-emerald-700 font-medium">● Simulated Live Positions</span>
-            </div>
+      {/* 4. Discover Sri Lanka's Famous Trains */}
+      <FamousTrainsSection />
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {liveTrains.slice(0, 6).map((train) => {
-                const isSelected = selectedTrain && (selectedTrain.id === train.id || selectedTrain.trainNumber === train.trainNumber);
-                return (
-                  <div
-                    key={train.id || train.trainNumber}
-                    onClick={() => selectTrain(train)}
-                    className={`p-3 rounded-lg border text-xs cursor-pointer transition-all ${
-                      isSelected
-                        ? 'border-emerald-600 bg-emerald-50/40 ring-1 ring-emerald-500 shadow-sm'
-                        : 'border-gray-200 bg-slate-50 hover:bg-white hover:border-gray-300'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1 mb-1">
-                      <span className="font-mono font-bold text-gray-500 text-[11px]">#{train.trainNumber}</span>
-                      <span
-                        className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full ${
-                          train.status === 'ON_TIME'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : train.status === 'DELAYED'
-                            ? 'bg-amber-100 text-amber-800'
-                            : 'bg-red-100 text-red-800'
-                        }`}
-                      >
-                        {train.status === 'ON_TIME' ? 'On Time' : train.status === 'DELAYED' ? `Delayed +${train.delayMinutes}m` : 'Stopped'}
-                      </span>
-                    </div>
-                    <div className="font-bold text-gray-900 truncate">{train.trainName}</div>
-                    <div className="text-gray-500 text-[11px] mt-0.5 truncate">{train.routeName}</div>
-                    <div className="flex items-center justify-between text-[11px] text-gray-600 mt-2 pt-1.5 border-t border-gray-200/60">
-                      <span>Near: <strong className="text-gray-800">{train.currentStation}</strong></span>
-                      <span className="font-semibold text-emerald-700">{train.speedKmh} km/h</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
+      {/* 5. Explore the Railway Network */}
+      <RailwayNetworkSection />
 
-        {/* Quick Links Strip (Booking, Fare, Issues & Feedback) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Link
-            to="/booking"
-            className="p-4 bg-white rounded-xl border border-gray-200 shadow-sm hover:border-blue-500 transition-all flex items-center justify-between"
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
-                <Ticket className="w-4 h-4" />
-              </div>
-              <div>
-                <h4 className="text-xs font-bold text-gray-900">Online Booking</h4>
-                <p className="text-[11px] text-gray-500">Reserve train seats with instant confirmation</p>
-              </div>
-            </div>
-            <ArrowRight className="w-4 h-4 text-blue-700 shrink-0" />
-          </Link>
+      {/* 6. Plan Your Journey */}
+      <PlanJourneySection />
 
-          <Link
-            to="/fare-calculator"
-            className="p-4 bg-white rounded-xl border border-gray-200 shadow-sm hover:border-emerald-400 transition-all flex items-center justify-between"
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
-                <DollarSign className="w-4 h-4" />
-              </div>
-              <div>
-                <h4 className="text-xs font-bold text-gray-900">Fare Calculator</h4>
-                <p className="text-[11px] text-gray-500">Official 1st, 2nd & 3rd class ticket rates</p>
-              </div>
-            </div>
-            <ArrowRight className="w-4 h-4 text-emerald-700 shrink-0" />
-          </Link>
+      {/* 7. Live Railway Tracking */}
+      <LiveTrackingSection />
 
-          <Link
-            to="/report-issue"
-            className="p-4 bg-white rounded-xl border border-gray-200 shadow-sm hover:border-amber-400 transition-all flex items-center justify-between"
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
-                <AlertCircle className="w-4 h-4" />
-              </div>
-              <div>
-                <h4 className="text-xs font-bold text-gray-900">Report an Issue</h4>
-                <p className="text-[11px] text-gray-500">Trackable delay, sanitation & coach reports</p>
-              </div>
-            </div>
-            <ArrowRight className="w-4 h-4 text-amber-700 shrink-0" />
-          </Link>
-
-          <Link
-            to="/feedback"
-            className="p-4 bg-white rounded-xl border border-gray-200 shadow-sm hover:border-purple-400 transition-all flex items-center justify-between"
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-purple-50 text-purple-700 flex items-center justify-center shrink-0">
-                <Train className="w-4 h-4" />
-              </div>
-              <div>
-                <h4 className="text-xs font-bold text-gray-900">Passenger Ratings</h4>
-                <p className="text-[11px] text-gray-500">Community scores and verified train reviews</p>
-              </div>
-            </div>
-            <ArrowRight className="w-4 h-4 text-purple-700 shrink-0" />
-          </Link>
-        </div>
-      </div>
+      {/* 8. Final Journey Call to Action */}
+      <FinalCtaSection />
     </div>
   );
 };

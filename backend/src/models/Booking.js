@@ -31,6 +31,12 @@ const bookingSchema = new mongoose.Schema(
       uppercase: true,
       index: true,
     },
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+      index: true,
+    },
     train: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Train',
@@ -45,6 +51,30 @@ const bookingSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Schedule',
       required: [true, 'Schedule reference is required'],
+    },
+    tripId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'TrainTrip',
+      default: null,
+      index: true,
+    },
+    fromStopOrder: {
+      type: Number,
+      default: 1,
+    },
+    toStopOrder: {
+      type: Number,
+      default: 2,
+    },
+    seatIds: {
+      type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Seat' }],
+      default: [],
+    },
+    idempotencyKey: {
+      type: String,
+      trim: true,
+      unique: true,
+      sparse: true,
     },
     originStation: {
       type: mongoose.Schema.Types.ObjectId,
@@ -122,10 +152,31 @@ const bookingSchema = new mongoose.Schema(
       ref: 'Payment',
       default: null,
     },
+    cancelledAt: {
+      type: Date,
+      default: null,
+    },
+    refundAmount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    refundStatus: {
+      type: String,
+      enum: ['NONE', 'PENDING', 'PROCESSED'],
+      default: 'NONE',
+    },
   },
   {
     timestamps: true,
   }
 );
+
+bookingSchema.index({ tripId: 1, bookingStatus: 1 });
+bookingSchema.index({ user: 1, createdAt: -1 });
+bookingSchema.index({ 'passengerDetails.email': 1, createdAt: -1 });
+bookingSchema.index({ travelDate: 1, bookingStatus: 1 });
+bookingSchema.index({ createdAt: -1 });
+bookingSchema.index({ travelDate: 1, schedule: 1 });
 
 export const Booking = mongoose.model('Booking', bookingSchema);

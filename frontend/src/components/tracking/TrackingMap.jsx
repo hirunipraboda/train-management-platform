@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { MapContainer, TileLayer, useMap } from 'react-leaflet';
+import 'leaflet/dist/leaflet.css';
 import TrainMarker from './TrainMarker';
 import StationMarker from './StationMarker';
 import RouteLine from './RouteLine';
@@ -8,6 +9,14 @@ import RouteLine from './RouteLine';
 const MapCameraController = ({ selectedTrain, focusTrigger, onResetDone }) => {
   const map = useMap();
   const prevTrainIdRef = useRef(null);
+
+  // Ensure lazy-loaded Leaflet containers compute full tile dimensions cleanly
+  useEffect(() => {
+    const rafId = requestAnimationFrame(() => {
+      map.invalidateSize({ animate: false });
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [map]);
 
   useEffect(() => {
     if (selectedTrain) {
@@ -133,8 +142,8 @@ const TrackingMap = ({
 
       {/* Interactive Map Legend */}
       {showLegend && (
-        <div className="absolute bottom-4 left-4 z-[1000] bg-white/95 backdrop-blur-sm border border-slate-200 rounded-xl p-3 shadow-lg text-xs max-w-xs pointer-events-auto">
-          <div className="font-bold text-slate-900 mb-1.5 flex items-center justify-between">
+        <div className="absolute bottom-3 left-3 z-[1000] bg-white/95 backdrop-blur-sm border border-slate-200 rounded-xl p-3 shadow-lg text-xs max-w-[260px] pointer-events-auto">
+          <div className="font-bold text-slate-900 mb-1.5 flex items-center justify-between gap-3">
             <span>Map Legend</span>
             <span className="text-[10px] text-slate-400 font-normal">Railway Grid</span>
           </div>
@@ -156,6 +165,25 @@ const TrackingMap = ({
               <span className="w-2.5 h-2.5 rounded-full border-2 border-slate-700 bg-white inline-block"></span>
               <span>Station</span>
             </div>
+          </div>
+
+          <div className="mt-2 pt-1.5 border-t border-slate-100 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-slate-600">
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <span className="w-2 h-2 rounded-full bg-[#059669]" />
+              GPS
+            </span>
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <span className="w-2 h-2 rounded-full bg-[#2563EB]" />
+              Station-Reported
+            </span>
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <span className="w-2 h-2 rounded-full bg-[#D97706]" />
+              Estimated
+            </span>
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <span className="w-2 h-2 rounded-full bg-[#64748B]" />
+              Stale
+            </span>
           </div>
 
           <div className="mt-2 pt-1.5 border-t border-slate-100 flex items-center gap-2 text-slate-500 text-[11px]">

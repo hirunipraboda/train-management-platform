@@ -1,4 +1,6 @@
 import { TransportIssue } from '../models/TransportIssue.js';
+import { buildSafeRegex } from '../utils/regex.js';
+import { parsePagination, buildPaginationMeta } from '../utils/pagination.js';
 import { ISSUE_TYPES, ISSUE_SEVERITY, ISSUE_STATUS } from '../utils/constants.js';
 import mongoose from 'mongoose';
 
@@ -17,13 +19,34 @@ export const issueService = {
       if (filter.issueType && Object.values(ISSUE_TYPES).includes(filter.issueType)) {
         query.issueType = filter.issueType;
       }
-      return await TransportIssue.find(query)
-        .populate('trainId')
-        .populate('routeId')
-        .populate('stationId')
-        .sort({ createdAt: -1 });
+      if (filter.severity && Object.values(ISSUE_SEVERITY).includes(filter.severity)) {
+        query.severity = filter.severity;
+      }
+      if (filter.search !== undefined && filter.search !== '') {
+        const rx = buildSafeRegex(filter.search);
+        if (rx) {
+          query.$or = [{ reportId: rx }, { description: rx }, { stationLocation: rx }];
+        }
+      }
+      const { page, limit, skip } = parsePagination(filter, { defaultLimit: 20, maxLimit: 100 });
+      const [items, total] = await Promise.all([
+        TransportIssue.find(query)
+          .populate('trainId')
+          .populate('routeId')
+          .populate('stationId')
+          .sort({ createdAt: -1 })
+          .skip(skip)
+          .limit(limit),
+        TransportIssue.countDocuments(query),
+      ]);
+      if (filter.paginated) {
+        return { items, meta: buildPaginationMeta({ page, limit, total }) };
+      }
+      return items;
     }
-    return [];
+    return filter.paginated
+      ? { items: [], meta: buildPaginationMeta({ page: 1, limit: 20, total: 0 }) }
+      : [];
   },
 
   async getIssueById(id) {
@@ -49,7 +72,18 @@ export const issueService = {
     return issue;
   },
 
-  async createIssue({ trainId, routeId, stationId, issueType, description, severity = ISSUE_SEVERITY.MEDIUM }) {
+  async createIssue({
+    trainId,
+    routeId,
+    stationId,
+    issueType,
+    description,
+    severity = ISSUE_SEVERITY.MEDIUM,
+    journeyRoute = '',
+    stationLocation = '',
+    incidentDate = '',
+    incidentTime = '',
+  }) {
     if (!issueType || !Object.values(ISSUE_TYPES).includes(issueType)) {
       const err = new Error(`Valid issueType is required. Must be one of: ${Object.values(ISSUE_TYPES).join(', ')}.`);
       err.statusCode = 400;
@@ -88,18 +122,35 @@ export const issueService = {
       resolvedTrainId = train ? train._id : null;
     }
 
+    let resolvedStationId = stationId;
+    if (!resolvedStationId && stationLocation && typeof stationLocation === 'string' && stationLocation.trim()) {
+      const locRx = buildSafeRegex(stationLocation, { exact: true });
+      const station = await mongoose.model('Station').findOne({
+        $or: [{ name: locRx }, { code: stationLocation.trim().toUpperCase() }],
+      });
+      if (station) resolvedStationId = station._id;
+    }
+
     const issue = new TransportIssue({
       reportId,
       trainId: (resolvedTrainId && mongoose.isValidObjectId(resolvedTrainId)) ? resolvedTrainId : null,
       routeId: (routeId && mongoose.isValidObjectId(routeId)) ? routeId : null,
-      stationId: (stationId && mongoose.isValidObjectId(stationId)) ? stationId : null,
+      stationId: (resolvedStationId && mongoose.isValidObjectId(resolvedStationId)) ? resolvedStationId : null,
       issueType,
       description: description.trim(),
       severity,
       status: ISSUE_STATUS.UNDER_REVIEW,
+      journeyRoute: (journeyRoute || '').trim(),
+      stationLocation: (stationLocation || '').trim(),
+      incidentDate: (incidentDate || '').trim(),
+      incidentTime: (incidentTime || '').trim(),
     });
 
-    return await issue.save();
+    const saved = await issue.save();
+    return await TransportIssue.findById(saved._id)
+      .populate('trainId')
+      .populate('routeId')
+      .populate('stationId');
   },
 
   async updateIssueStatus(id, newStatus) {

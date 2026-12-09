@@ -1,8 +1,15 @@
 import React from 'react';
+import { RefreshCw, Radio, AlertCircle } from 'lucide-react';
 
-const TrackingStatus = ({ lastUpdated, onRefresh, trainsCount, counts = {}, loading }) => {
+const TrackingStatus = ({
+  lastUpdated,
+  onRefresh,
+  statusMeta,
+  allTrains = [],
+  loading,
+}) => {
   const formatTime = (date) => {
-    if (!date) return '';
+    if (!date) return 'Unavailable';
     return new Date(date).toLocaleTimeString('en-US', {
       hour: '2-digit',
       minute: '2-digit',
@@ -11,69 +18,85 @@ const TrackingStatus = ({ lastUpdated, onRefresh, trainsCount, counts = {}, load
     });
   };
 
+  const trackingAvailable = Boolean(statusMeta?.trackingAvailable);
+  const isSim = Boolean(statusMeta?.simulationEnabled);
+  const gpsCount = statusMeta?.freshGpsCount ?? 0;
+  const stationCount = statusMeta?.stationReportedCount ?? 0;
+  const delayedCount = allTrains.filter((t) => t.operationalStatus === 'DELAYED').length;
+  const cancelledCount = allTrains.filter((t) => t.operationalStatus === 'CANCELLED').length;
+  const lastSync = statusMeta?.lastSuccessfulSync || lastUpdated;
+
   return (
-    <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-3.5 mb-4">
+    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 mb-5 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {/* Left: Simulation Indicator */}
-        <div className="flex items-center gap-3">
-          <div className="inline-flex items-center gap-2 bg-emerald-50 text-emerald-800 text-xs font-semibold px-2.5 py-1 rounded-full border border-emerald-200">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600"></span>
+        <div className="flex items-center gap-2.5 flex-wrap">
+          {isSim ? (
+            <span className="inline-flex items-center gap-1.5 bg-amber-50 text-amber-800 text-xs font-bold px-3 py-1 rounded-full border border-amber-200">
+              <AlertCircle className="w-3.5 h-3.5" />
+              DEVELOPMENT SIMULATION
             </span>
-            SIMULATED LIVE DATA
-          </div>
-          <span className="hidden sm:inline-block text-xs text-slate-500">
-            Railway Simulation Engine • Refreshes every 8s
+          ) : trackingAvailable ? (
+            <span className="inline-flex items-center gap-1.5 bg-emerald-50 text-[#059669] text-xs font-bold px-3 py-1 rounded-full border border-emerald-200">
+              <Radio className="w-3.5 h-3.5" />
+              AUTHORIZED DATA FEED
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 bg-slate-100 text-slate-700 text-xs font-bold px-3 py-1 rounded-full border border-slate-200">
+              <AlertCircle className="w-3.5 h-3.5 text-slate-500" />
+              LIVE GPS UNAVAILABLE
+            </span>
+          )}
+
+          <span className="text-xs text-slate-500">
+            {statusMeta?.dataSourceNote ||
+              (statusMeta?.configuredProviders?.length > 0
+                ? `Providers: ${statusMeta.configuredProviders.join(', ')}`
+                : 'No external GPS feed active')}
           </span>
         </div>
 
-        {/* Right: Refresh & Last Updated */}
         <div className="flex items-center gap-3 text-xs text-slate-500 ml-auto">
-          <span>Updated: <strong className="text-slate-700 font-mono">{formatTime(lastUpdated)}</strong></span>
+          <span>
+            Last Sync: <strong className="text-[#101D2B] font-mono">{formatTime(lastSync)}</strong>
+          </span>
           <button
+            type="button"
             onClick={onRefresh}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 rounded-lg transition-colors disabled:opacity-50"
-            title="Refresh positions"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#101D2B] bg-[#F5F7FA] hover:bg-slate-200 rounded-xl border border-slate-200 transition-colors disabled:opacity-50"
           >
-            <svg
-              className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-emerald-600' : ''}`}
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="2"
-                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-              />
-            </svg>
-            Refresh
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-[#059669]' : ''}`} />
+            <span>Refresh</span>
           </button>
         </div>
       </div>
 
-      {/* Metrics Row */}
-      {counts && (
-        <div className="grid grid-cols-4 gap-2 pt-3 mt-3 border-t border-slate-100 text-center text-xs">
-          <div className="p-1.5 bg-slate-50 rounded-lg">
-            <div className="text-slate-400 font-medium text-[10px] uppercase">Active Trains</div>
-            <div className="text-base font-bold text-slate-800">{counts.total ?? trainsCount ?? 0}</div>
+      {/* Genuine Backend Metrics */}
+      {trackingAvailable ? (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-3 border-t border-slate-100 text-center text-xs">
+          <div className="p-2.5 bg-emerald-50/60 rounded-xl border border-emerald-100">
+            <div className="text-[#059669] font-bold text-[10px] uppercase">Verified GPS</div>
+            <div className="text-lg font-black text-[#101D2B] tabular-nums">{gpsCount}</div>
           </div>
-          <div className="p-1.5 bg-emerald-50/60 rounded-lg border border-emerald-100">
-            <div className="text-emerald-700 font-medium text-[10px] uppercase">On Time</div>
-            <div className="text-base font-bold text-emerald-700">{counts.onTime ?? 0}</div>
+          <div className="p-2.5 bg-blue-50/60 rounded-xl border border-blue-100">
+            <div className="text-[#2563EB] font-bold text-[10px] uppercase">Station-Reported</div>
+            <div className="text-lg font-black text-[#101D2B] tabular-nums">{stationCount}</div>
           </div>
-          <div className="p-1.5 bg-amber-50/60 rounded-lg border border-amber-100">
-            <div className="text-amber-700 font-medium text-[10px] uppercase">Delayed</div>
-            <div className="text-base font-bold text-amber-700">{counts.delayed ?? 0}</div>
+          <div className="p-2.5 bg-amber-50/60 rounded-xl border border-amber-100">
+            <div className="text-amber-700 font-bold text-[10px] uppercase">Delayed</div>
+            <div className="text-lg font-black text-amber-800 tabular-nums">{delayedCount}</div>
           </div>
-          <div className="p-1.5 bg-red-50/60 rounded-lg border border-red-100">
-            <div className="text-red-700 font-medium text-[10px] uppercase">Stopped</div>
-            <div className="text-base font-bold text-red-700">{counts.stopped ?? 0}</div>
+          <div className="p-2.5 bg-red-50/60 rounded-xl border border-red-100">
+            <div className="text-red-700 font-bold text-[10px] uppercase">Cancelled</div>
+            <div className="text-lg font-black text-red-700 tabular-nums">{cancelledCount}</div>
           </div>
+        </div>
+      ) : (
+        <div className="pt-3 border-t border-slate-100 text-xs text-slate-600 flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 text-slate-400 shrink-0" />
+          <span>
+            Live GPS tracking is currently unavailable. Station markers and railway route corridors remain visible below.
+          </span>
         </div>
       )}
     </div>

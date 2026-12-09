@@ -1,37 +1,39 @@
 import React from 'react';
+import { CheckCircle2, Clock, XCircle, AlertCircle } from 'lucide-react';
 
 const BookingStatusBadge = ({ status, size = 'sm' }) => {
   const configs = {
     CONFIRMED: {
       label: 'Confirmed',
-      dot: 'bg-emerald-500',
-      bg: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+      bg: 'bg-emerald-50 text-[#059669] border-emerald-200',
+      icon: CheckCircle2,
     },
     PENDING_PAYMENT: {
-      label: 'Payment Pending',
-      dot: 'bg-amber-500',
+      label: 'Pending Payment',
       bg: 'bg-amber-50 text-amber-800 border-amber-200',
+      icon: Clock,
     },
     CANCELLED: {
       label: 'Cancelled',
-      dot: 'bg-red-500',
-      bg: 'bg-red-50 text-red-800 border-red-200',
+      bg: 'bg-red-50 text-red-700 border-red-200',
+      icon: XCircle,
     },
     EXPIRED: {
       label: 'Expired',
-      dot: 'bg-gray-400',
-      bg: 'bg-gray-50 text-gray-700 border-gray-200',
+      bg: 'bg-slate-100 text-slate-600 border-slate-200',
+      icon: AlertCircle,
     },
   };
 
   const conf = configs[status] || configs.PENDING_PAYMENT;
-  const sizeClasses = size === 'lg' ? 'px-3 py-1 text-sm' : 'px-2.5 py-0.5 text-xs';
+  const Icon = conf.icon;
+  const sizeClasses = size === 'lg' ? 'px-3 py-1 text-xs sm:text-sm' : 'px-2.5 py-0.5 text-xs';
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 font-semibold rounded-full border ${conf.bg} ${sizeClasses}`}
+      className={`inline-flex items-center gap-1.5 font-bold rounded-full border whitespace-nowrap ${conf.bg} ${sizeClasses}`}
     >
-      <span className={`w-2 h-2 rounded-full ${conf.dot}`}></span>
+      <Icon className="w-3.5 h-3.5 shrink-0" />
       <span>{conf.label}</span>
     </span>
   );

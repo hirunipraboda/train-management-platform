@@ -70,19 +70,31 @@ const PaymentSuccessPage = () => {
   return (
     <div className="bg-[#F8FAFC] py-10 min-h-screen">
       <div className="max-w-2xl mx-auto px-4 sm:px-6 space-y-6">
+        {/* Demo Transaction Notice */}
+        {payment?.isDemo && (
+          <div
+            role="status"
+            className="rounded-2xl border border-amber-300 bg-amber-50 px-5 py-3.5 text-center text-xs sm:text-sm font-semibold text-amber-950"
+          >
+            Demo Payment – This was a simulated transaction. No real money was charged.
+          </div>
+        )}
+
         {/* Success Banner Card */}
         <div className="bg-white rounded-2xl border border-emerald-200 p-8 shadow-sm text-center space-y-3">
           <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-sm ring-8 ring-emerald-50">
             <CheckCircle2 className="w-10 h-10" />
           </div>
           <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200 inline-block">
-            Payment Verified & Confirmed
+            {payment?.isDemo ? 'Demo Payment Confirmed (Simulated)' : 'Payment Verified & Confirmed'}
           </span>
           <h1 className="text-2xl sm:text-3xl font-black text-gray-900">
-            Your Train Booking is Confirmed!
+            {payment?.isDemo ? 'Your Demo Train Booking is Confirmed!' : 'Your Train Booking is Confirmed!'}
           </h1>
           <p className="text-xs sm:text-sm text-gray-600 max-w-md mx-auto">
-            A verified electronic railway ticket has been issued for your journey across Sri Lanka.
+            {payment?.isDemo
+              ? 'A demonstration electronic railway ticket has been issued for your simulated booking. No real financial transaction occurred.'
+              : 'A verified electronic railway ticket has been issued for your journey across Sri Lanka.'}
           </p>
         </div>
 

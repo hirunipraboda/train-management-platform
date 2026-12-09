@@ -1,59 +1,58 @@
-import React, { useState, useEffect } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { trainService } from '../services/trainService';
 import { stationService } from '../services/stationService';
 import { issueService } from '../services/issueService';
+import TrainSearchSelect from '../components/feedback/TrainSearchSelect';
+import StationSearchSelect from '../components/routes/StationSearchSelect';
+import IssueConfirmationCard from '../components/issues/IssueConfirmationCard';
+import IssueReportModal from '../components/issues/IssueReportModal';
+import MyReportedIssuesSection from '../components/issues/MyReportedIssuesSection';
+import { ISSUE_CATEGORIES, SEVERITY_OPTIONS } from '../components/issues/issueConstants';
 import {
-  Clock,
-  Users,
-  Sparkles,
-  AlertTriangle,
-  Wrench,
-  UserCheck,
-  HelpCircle,
-  MapPin,
-  Calendar,
-  ShieldCheck,
+  Train,
   FileText,
-  UploadCloud,
-  CheckCircle2,
-  PhoneCall,
-  ArrowRight,
+  Calendar,
+  Clock,
+  Route as RouteIcon,
   Send,
-  Map,
+  Loader2,
+  AlertCircle,
+  RotateCcw,
 } from 'lucide-react';
 
-const CATEGORIES = [
-  { id: 'TRAIN_DELAY', label: 'Delay / Punctuality', icon: Clock },
-  { id: 'OVERCROWDING', label: 'Overcrowding', icon: Users },
-  { id: 'CLEANLINESS', label: 'Cleanliness', icon: Sparkles },
-  { id: 'UNSAFE_CONDITION', label: 'Track Hazard', icon: AlertTriangle },
-  { id: 'BROKEN_FACILITY', label: 'Broken Facilities', icon: Wrench },
-  { id: 'STAFF_SERVICE', label: 'Staff / Service', icon: UserCheck },
-  { id: 'OTHER', label: 'Other Inquiries', icon: HelpCircle },
+const getTodayColomboStr = () => {
+  const now = new Date();
+  const colombo = new Date(now.getTime() + 5.5 * 60 * 60 * 1000);
+  return colombo.toISOString().split('T')[0];
+};
+
+const ROUTE_PRESETS = [
+  'Colombo Fort → Kandy',
+  'Colombo Fort → Galle',
+  'Colombo Fort → Matara',
+  'Colombo Fort → Jaffna',
+  'Colombo Fort → Badulla',
+  'Main Line',
+  'Coastal Line',
+  'Northern Line',
 ];
 
-const SEVERITY_LEVELS = [
+const PROCESS_STEPS = [
   {
-    id: 'LOW',
-    label: 'Low Severity',
-    desc: 'Minor cosmetic issue, lights',
-    dotColor: 'bg-slate-400',
-    borderActive: 'border-slate-400 bg-slate-50',
+    step: 'Step 1',
+    title: 'Report an Issue',
+    desc: 'Provide details about the problem.',
   },
   {
-    id: 'MEDIUM',
-    label: 'Medium Severity',
-    desc: 'Delays, broken fan, congestion',
-    dotColor: 'bg-amber-500',
-    borderActive: 'border-amber-500 bg-amber-50/50',
+    step: 'Step 2',
+    title: 'Under Review',
+    desc: 'The railway administration reviews the submitted report.',
   },
   {
-    id: 'HIGH',
-    label: 'High Severity',
-    desc: 'Safety risk, track obstruction, door fault',
-    dotColor: 'bg-red-500',
-    borderActive: 'border-red-500 bg-red-50/50',
+    step: 'Step 3',
+    title: 'Resolution',
+    desc: 'Track the progress until the issue is resolved.',
   },
 ];
 
@@ -62,573 +61,553 @@ const ReportIssuePage = () => {
   const paramTrainNumber = searchParams.get('trainNumber');
   const paramTrainId = searchParams.get('trainId');
 
+  const todayStr = useMemo(() => getTodayColomboStr(), []);
+  const formSectionRef = useRef(null);
+
   const [trains, setTrains] = useState([]);
+  const [trainsLoading, setTrainsLoading] = useState(true);
   const [stations, setStations] = useState([]);
+
+  // My Reported Issues state
   const [myReports, setMyReports] = useState([]);
+  const [reportsLoading, setReportsLoading] = useState(true);
+  const [reportsError, setReportsError] = useState('');
 
+  // Form state (start unselected unless URL query params preselect a train)
   const [selectedTrainId, setSelectedTrainId] = useState('');
-  const [journeyRoute, setJourneyRoute] = useState('Colombo Fort → Kandy');
-  const [category, setCategory] = useState('TRAIN_DELAY');
-  const [stationLocation, setStationLocation] = useState('Kadugannawa Station / In-Transit');
-  const [date, setDate] = useState('2026-09-04');
-  const [time, setTime] = useState('08:45');
-  const [severity, setSeverity] = useState('MEDIUM');
-  const [description, setDescription] = useState(
-    'Train 1015 experienced a sudden 20-minute unscheduled stop just before Kadugannawa tunnel due to signal failure. Carriage 3 ceiling fan is also inoperative.'
-  );
+  const [journeyRoute, setJourneyRoute] = useState('');
+  const [category, setCategory] = useState('');
+  const [stationLocation, setStationLocation] = useState('');
+  const [date, setDate] = useState('');
+  const [time, setTime] = useState('');
+  const [severity, setSeverity] = useState('');
+  const [description, setDescription] = useState('');
+  const [descriptionError, setDescriptionError] = useState('');
 
+  // Submission & confirmation state
   const [submitting, setSubmitting] = useState(false);
-  const [successMessage, setSuccessMessage] = useState('');
-  const [errorMessage, setErrorMessage] = useState('');
+  const [submittedReport, setSubmittedReport] = useState(null);
+  const [submitError, setSubmitError] = useState('');
+
+  // Detail modal state (GET /api/issues/:id)
+  const [detailIssue, setDetailIssue] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState('');
+
+  const deriveRouteForTrain = (train) => {
+    if (!train) return 'Main Line';
+    if (train.trainName?.includes('Podi') || train.trainName?.includes('Udarata')) {
+      return 'Colombo Fort → Kandy';
+    }
+    if (train.trainName?.includes('Ruhunu') || train.trainName?.includes('Galu')) {
+      return 'Colombo Fort → Matara';
+    }
+    if (train.trainName?.includes('Yal Devi')) {
+      return 'Colombo Fort → Jaffna';
+    }
+    return 'Colombo Fort → Kandy';
+  };
+
+  const fetchIssues = useCallback(async () => {
+    setReportsLoading(true);
+    setReportsError('');
+    try {
+      const data = await issueService.getAllIssues();
+      setMyReports(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setReportsError(err.message || 'Unable to load reported issues from the server.');
+    } finally {
+      setReportsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    trainService.getAllTrains()
+    setTrainsLoading(true);
+    trainService
+      .getAllTrains()
       .then((data) => {
-        setTrains(data);
-        if (data.length > 0) {
+        setTrains(data || []);
+        if (data && data.length > 0 && (paramTrainId || paramTrainNumber)) {
           const matched = data.find(
-            (t) => (paramTrainId && t._id === paramTrainId) || (paramTrainNumber && t.trainNumber === paramTrainNumber)
+            (t) =>
+              (paramTrainId && t._id === paramTrainId) ||
+              (paramTrainNumber && t.trainNumber === paramTrainNumber)
           );
-          const initialTrain = matched || data[0];
-          setSelectedTrainId(initialTrain._id);
-          if (initialTrain.trainName.includes('Podi Menike') || initialTrain.trainName.includes('Udarata')) {
-            setJourneyRoute('Colombo Fort → Kandy');
-          } else if (initialTrain.trainName.includes('Ruhunu')) {
-            setJourneyRoute('Colombo Fort → Matara');
-          } else if (initialTrain.trainName.includes('Yal Devi')) {
-            setJourneyRoute('Colombo Fort → Jaffna');
+          if (matched) {
+            setSelectedTrainId(matched._id);
+            setJourneyRoute(deriveRouteForTrain(matched));
           }
         }
       })
+      .catch((err) => console.error(err))
+      .finally(() => setTrainsLoading(false));
+
+    stationService
+      .getAllStations()
+      .then((data) => {
+        setStations(data || []);
+      })
       .catch((err) => console.error(err));
 
-    stationService.getAllStations()
-      .then((data) => setStations(data))
-      .catch((err) => console.error(err));
-
-    issueService.getAllIssues()
-      .then((data) => setMyReports(data))
-      .catch((err) => console.error(err));
-  }, [paramTrainId, paramTrainNumber]);
+    fetchIssues();
+  }, [paramTrainId, paramTrainNumber, fetchIssues]);
 
   const handleTrainChange = (trainId) => {
     setSelectedTrainId(trainId);
     const found = trains.find((t) => t._id === trainId);
     if (found) {
-      if (found.trainName.includes('Podi Menike') || found.trainName.includes('Udarata')) {
-        setJourneyRoute('Colombo Fort → Kandy');
-      } else if (found.trainName.includes('Ruhunu')) {
-        setJourneyRoute('Colombo Fort → Matara');
-      } else if (found.trainName.includes('Yal Devi')) {
-        setJourneyRoute('Colombo Fort → Jaffna');
-      } else {
-        setJourneyRoute('Main Line Express Route');
-      }
+      setJourneyRoute(deriveRouteForTrain(found));
+    }
+  };
+
+  const handleDiscardForm = () => {
+    if (
+      description.trim().length > 0 &&
+      !window.confirm('Discard your entered issue details and reset the form?')
+    ) {
+      return;
+    }
+    setSelectedTrainId('');
+    setJourneyRoute('');
+    setStationLocation('');
+    setDescription('');
+    setDescriptionError('');
+    setCategory('');
+    setSeverity('');
+    setDate('');
+    setTime('');
+    setSubmitError('');
+  };
+
+  const handleViewDetails = async (idOrReportId) => {
+    setDetailIssue(null);
+    setDetailError('');
+    setDetailLoading(true);
+    try {
+      const data = await issueService.getIssueById(idOrReportId);
+      setDetailIssue(data);
+    } catch (err) {
+      setDetailError(err.message || 'Failed to load issue details.');
+    } finally {
+      setDetailLoading(false);
     }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!description || description.trim().length < 5) {
-      setErrorMessage('Please provide an incident description with at least 5 characters.');
+    if (!category) {
+      setSubmitError('Please select an issue category.');
+      return;
+    }
+    if (!severity) {
+      setSubmitError('Please select a severity level.');
+      return;
+    }
+    const trimmed = description.trim();
+    if (trimmed.length < 5) {
+      setDescriptionError('Please provide an issue description of at least 5 characters.');
+      return;
+    }
+    if (trimmed.length > 1000) {
+      setDescriptionError('Description cannot exceed 1000 characters.');
       return;
     }
 
+    setDescriptionError('');
+    setSubmitError('');
+    setSubmittedReport(null);
     setSubmitting(true);
-    setErrorMessage('');
-    setSuccessMessage('');
 
     try {
       const created = await issueService.createIssue({
         trainId: selectedTrainId || null,
         issueType: category,
         severity,
-        description: description.trim(),
+        description: trimmed,
+        journeyRoute,
+        stationLocation,
+        incidentDate: date,
+        incidentTime: time,
       });
 
-      setSuccessMessage(`Report ${created.reportId} submitted successfully to depot dispatch.`);
-      setMyReports([created, ...myReports]);
+      setSubmittedReport(created);
+      setMyReports((prev) => [created, ...prev]);
+      setSelectedTrainId('');
+      setJourneyRoute('');
+      setStationLocation('');
+      setCategory('');
+      setSeverity('');
+      setDate('');
+      setTime('');
+      setDescription('');
     } catch (err) {
-      setErrorMessage(err.message || 'Failed to submit report. Please check your inputs.');
+      setSubmitError(err.message || 'Failed to submit report. Please verify your inputs and retry.');
     } finally {
       setSubmitting(false);
     }
   };
 
+  const scrollToForm = () => {
+    formSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+  };
+
   return (
-    <div>
-      {/* Dark Navy Hero Header */}
-      <div className="bg-[#0B1A2C] text-white py-10 px-4 sm:px-6 lg:px-8 border-b border-slate-800">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-          <div className="max-w-3xl space-y-2">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-400 tracking-wider uppercase">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-              <span>Civic Operations & Passenger Safety</span>
-              <span className="text-slate-500">•</span>
-              <span className="text-slate-400">Direct Depot Dispatch</span>
+    <div className="bg-[#F5F7FA] min-h-screen pb-16">
+      {/* 1. Page Header */}
+      <header className="bg-white border-b border-slate-200/90 py-8 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="space-y-2 max-w-2xl">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200/80 text-[11px] font-bold text-[#059669] tracking-wider uppercase">
+              <Train className="w-3.5 h-3.5 text-[#059669]" />
+              <span>PASSENGER SUPPORT</span>
             </div>
-            <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
-              Report a Railway Issue
+            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#101D2B] tracking-tight">
+              Report an Issue
             </h1>
-            <p className="text-sm text-slate-300 leading-relaxed max-w-2xl">
-              Help us identify problems and improve the railway experience for all passengers. Submitted reports are channeled directly to railway station masters and maintenance divisions across Sri Lanka Railways.
+            <p className="text-sm text-slate-600 leading-relaxed">
+              Help us improve your railway experience. Report delays, safety concerns, service problems or other issues encountered during your journey.
             </p>
           </div>
-
-          {/* Right Metrics in Hero */}
-          <div className="flex items-center gap-3 shrink-0">
-            <div className="bg-[#11243B] border border-slate-700/80 rounded-xl p-4 flex items-center gap-3 min-w-[170px]">
-              <div className="w-10 h-10 rounded-lg bg-emerald-950 text-emerald-400 flex items-center justify-center border border-emerald-800/40">
-                <ShieldCheck className="w-5 h-5" />
-              </div>
-              <div>
-                <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">
-                  Avg Response Time
-                </span>
-                <span className="text-lg font-extrabold text-white">18 Minutes</span>
-              </div>
-            </div>
-
-            <div className="bg-[#11243B] border border-slate-700/80 rounded-xl p-4 flex items-center gap-3 min-w-[170px]">
-              <div className="w-10 h-10 rounded-lg bg-blue-950 text-blue-400 flex items-center justify-center border border-blue-800/40">
-                <FileText className="w-5 h-5" />
-              </div>
-              <div>
-                <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">
-                  Resolved Today
-                </span>
-                <span className="text-lg font-extrabold text-white">42 Reports</span>
-              </div>
-            </div>
-          </div>
         </div>
-      </div>
+      </header>
 
-      {/* Main Two-Column Layout */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Left Column: Transit Incident Intake Form (7 Cols on desktop) */}
-          <div className="lg:col-span-8 space-y-6">
-            <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6 sm:p-8">
-              <div className="flex items-center justify-between border-b border-gray-100 pb-4 mb-6">
-                <div className="flex items-center gap-2.5">
-                  <div className="p-2 bg-slate-100 text-slate-800 rounded-md">
-                    <FileText className="w-4 h-4" />
-                  </div>
-                  <h2 className="text-base font-bold text-[#0B1A2C]">Transit Incident Intake</h2>
-                </div>
-                <span className="text-xs font-semibold text-slate-400 bg-slate-100 px-2 py-0.5 rounded">
-                  Step 1 of 1
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-8">
+        {/* 2. Reporting Process Overview */}
+        <section aria-label="Reporting process overview" className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+          {PROCESS_STEPS.map((item, idx) => (
+            <div
+              key={item.step}
+              className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-sm flex items-start gap-3.5"
+            >
+              <span className="w-8 h-8 rounded-xl bg-[#101D2B] text-white text-xs font-extrabold flex items-center justify-center shrink-0">
+                {idx + 1}
+              </span>
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#2563EB] block">
+                  {item.step}
                 </span>
+                <h2 className="text-sm font-bold text-[#101D2B]">{item.title}</h2>
+                <p className="text-xs text-slate-500 mt-0.5">{item.desc}</p>
+              </div>
+            </div>
+          ))}
+        </section>
+
+        {/* 4. Successful Report Confirmation */}
+        {submittedReport && (
+          <IssueConfirmationCard
+            report={submittedReport}
+            onViewDetails={handleViewDetails}
+            onDismiss={() => setSubmittedReport(null)}
+          />
+        )}
+
+        {/* 3. Main Reporting Form */}
+        <section
+          ref={formSectionRef}
+          className="bg-white rounded-2xl border border-slate-200/90 p-6 sm:p-8 shadow-[0_12px_36px_-14px_rgba(16,29,43,0.10)] space-y-7"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div className="flex items-start gap-3">
+              <span className="w-10 h-10 rounded-xl bg-[#F5F7FA] border border-slate-200 text-[#101D2B] flex items-center justify-center shrink-0">
+                <FileText className="w-5 h-5 text-[#2563EB]" />
+              </span>
+              <div>
+                <h2 className="text-xl font-extrabold text-[#101D2B] tracking-tight">
+                  Tell Us What Happened
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                  Provide accurate details so the railway administration can investigate your report.
+                </p>
+              </div>
+            </div>
+
+            {description.trim().length > 0 && (
+              <button
+                type="button"
+                onClick={handleDiscardForm}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F5F7FA] hover:bg-slate-200 text-xs font-semibold text-slate-600 self-start sm:self-auto transition-colors"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reset Form</span>
+              </button>
+            )}
+          </div>
+
+          {submitError && (
+            <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 flex items-start gap-3">
+              <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+              <p className="text-xs sm:text-sm font-medium">{submitError}</p>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-7">
+            {/* A. Train Information */}
+            <div className="space-y-2.5">
+              <label className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
+                A. Train Information
+              </label>
+              <TrainSearchSelect
+                trains={trains}
+                selectedTrainId={selectedTrainId}
+                onSelect={handleTrainChange}
+                loading={trainsLoading}
+              />
+            </div>
+
+            {/* B. Issue Category */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  B. Issue Category
+                </label>
+                <span className="text-xs text-slate-400">Select one category</span>
               </div>
 
-              {successMessage && (
-                <div className="mb-6 p-4 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-center gap-2">
-                  <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-                  <span>{successMessage}</span>
-                </div>
-              )}
-
-              {errorMessage && (
-                <div className="mb-6 p-4 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm flex items-center gap-2">
-                  <AlertTriangle className="w-5 h-5 text-red-500 shrink-0" />
-                  <span>{errorMessage}</span>
-                </div>
-              )}
-
-              <form onSubmit={handleSubmit} className="space-y-6">
-                {/* Train Number & Journey Route */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
-                      Train Number & Name
-                    </label>
-                    <select
-                      value={selectedTrainId}
-                      onChange={(e) => handleTrainChange(e.target.value)}
-                      className="w-full px-3 py-2.5 bg-slate-50 border border-gray-300 rounded-lg text-sm text-gray-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0B1A2C]"
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {ISSUE_CATEGORIES.map((cat) => {
+                  const Icon = cat.icon;
+                  const isSelected = category === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setCategory(cat.id)}
+                      aria-pressed={isSelected}
+                      className={`text-left p-3.5 rounded-xl border transition-all flex items-start gap-3 ${
+                        isSelected
+                          ? 'bg-blue-50/70 border-[#2563EB] ring-2 ring-[#2563EB]/20 shadow-sm'
+                          : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/60'
+                      }`}
                     >
-                      {trains.map((t) => (
-                        <option key={t._id} value={t._id}>
-                          Train {t.trainNumber} ({t.trainName})
+                      <span
+                        className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                          isSelected
+                            ? 'bg-[#2563EB] text-white'
+                            : 'bg-[#F5F7FA] text-[#101D2B] border border-slate-200/80'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <span className="text-xs sm:text-sm font-bold text-[#101D2B] block">
+                          {cat.label}
+                        </span>
+                        <span className="text-[11px] text-slate-500 leading-snug block mt-0.5">
+                          {cat.desc}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* C. Severity Level */}
+            <div className="space-y-2.5">
+              <label className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
+                C. Severity Level
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {SEVERITY_OPTIONS.map((lvl) => {
+                  const isSelected = severity === lvl.id;
+                  return (
+                    <button
+                      key={lvl.id}
+                      type="button"
+                      onClick={() => setSeverity(lvl.id)}
+                      aria-pressed={isSelected}
+                      className={`text-left p-4 rounded-xl border transition-all ${
+                        isSelected
+                          ? lvl.activeCardClass
+                          : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/60'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className={`w-2.5 h-2.5 rounded-full ${lvl.dotClass}`} />
+                        <span className="text-sm font-bold text-[#101D2B]">{lvl.label}</span>
+                      </div>
+                      <p className="text-xs text-slate-500 mt-1">{lvl.desc}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* D. Journey Information */}
+            <div className="space-y-3 pt-2 border-t border-slate-100">
+              <label className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
+                D. Journey Information
+              </label>
+
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+                <div className="md:col-span-4">
+                  <label
+                    htmlFor="issue-journey-route"
+                    className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5"
+                  >
+                    Journey Route
+                  </label>
+                  <div className="relative">
+                    <RouteIcon className="w-4 h-4 text-[#059669] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <select
+                      id="issue-journey-route"
+                      value={journeyRoute}
+                      onChange={(e) => setJourneyRoute(e.target.value)}
+                      className="w-full h-12 pl-9 pr-3 bg-slate-50/80 border border-slate-200 rounded-xl text-sm font-semibold text-[#101D2B] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#059669]/20 focus:border-[#059669] cursor-pointer"
+                    >
+                      <option value="">Select route (optional)</option>
+                      {ROUTE_PRESETS.map((r) => (
+                        <option key={r} value={r}>
+                          {r}
                         </option>
                       ))}
                     </select>
                   </div>
-
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
-                      Journey Route (Auto-Linked)
-                    </label>
-                    <div className="w-full px-3 py-2.5 bg-slate-50 border border-gray-200 rounded-lg text-sm text-gray-700 flex items-center justify-between">
-                      <span>{journeyRoute}</span>
-                      <span className="text-xs text-slate-400 font-mono">Linked</span>
-                    </div>
-                  </div>
                 </div>
 
-                {/* Category of Incident */}
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <label className="block text-xs font-bold uppercase tracking-wider text-gray-700">
-                      Category of Incident
-                    </label>
-                    <span className="text-[11px] text-gray-400">Select primary factor</span>
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                    {CATEGORIES.map((cat) => {
-                      const IconComponent = cat.icon;
-                      const isSelected = category === cat.id;
-                      return (
-                        <button
-                          key={cat.id}
-                          type="button"
-                          onClick={() => setCategory(cat.id)}
-                          className={`flex flex-col items-center justify-center p-3 rounded-lg border text-center transition-all ${
-                            isSelected
-                              ? 'bg-[#0B1A2C] border-[#0B1A2C] text-white shadow-sm'
-                              : 'bg-slate-50 border-gray-200 text-gray-700 hover:bg-slate-100'
-                          }`}
-                        >
-                          <IconComponent className={`w-4 h-4 mb-1.5 ${isSelected ? 'text-white' : 'text-gray-500'}`} />
-                          <span className="text-xs font-medium leading-tight">{cat.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Station Milepost & Timestamp */}
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                  <div className="md:col-span-6">
-                    <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
-                      Station or Track Milepost
-                    </label>
-                    <div className="relative">
-                      <input
-                        type="text"
-                        value={stationLocation}
-                        onChange={(e) => setStationLocation(e.target.value)}
-                        placeholder="e.g. Kadugannawa Station / In-Transit"
-                        className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0B1A2C]"
-                      />
-                      <MapPin className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
-                    </div>
-                  </div>
-
-                  <div className="md:col-span-3">
-                    <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
-                      Occurrence Date
-                    </label>
-                    <div className="relative">
-                      <input
-                        type="date"
-                        value={date}
-                        onChange={(e) => setDate(e.target.value)}
-                        className="w-full pl-8 pr-2 py-2 border border-gray-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-[#0B1A2C]"
-                      />
-                      <Calendar className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-2.5" />
-                    </div>
-                  </div>
-
-                  <div className="md:col-span-3">
-                    <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
-                      Timestamp
-                    </label>
-                    <div className="relative">
-                      <input
-                        type="time"
-                        value={time}
-                        onChange={(e) => setTime(e.target.value)}
-                        className="w-full pl-8 pr-2 py-2 border border-gray-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-[#0B1A2C]"
-                      />
-                      <Clock className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-2.5" />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Severity Level */}
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <label className="block text-xs font-bold uppercase tracking-wider text-gray-700">
-                      Severity Level
-                    </label>
-                    <span className="text-[11px] text-gray-400">Calibrates response hierarchy</span>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    {SEVERITY_LEVELS.map((lvl) => {
-                      const isSelected = severity === lvl.id;
-                      return (
-                        <button
-                          key={lvl.id}
-                          type="button"
-                          onClick={() => setSeverity(lvl.id)}
-                          className={`p-3 rounded-lg border text-left transition-all ${
-                            isSelected
-                              ? `${lvl.borderActive} border-2 shadow-sm`
-                              : 'bg-white border-gray-200 hover:bg-gray-50'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2 mb-1">
-                            <span className={`w-2.5 h-2.5 rounded-full ${lvl.dotColor}`}></span>
-                            <span className="text-xs font-bold text-gray-900">{lvl.label}</span>
-                          </div>
-                          <p className="text-[11px] text-gray-500">{lvl.desc}</p>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Detailed Incident Narrative */}
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
-                    Detailed Incident Narrative
-                  </label>
-                  <textarea
-                    rows={4}
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    maxLength={600}
-                    placeholder="Provide details including carriage number, specific coaches affected, or safety conditions observed..."
-                    className="w-full p-3 border border-gray-300 rounded-lg text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#0B1A2C]"
+                <div className="md:col-span-4">
+                  <StationSearchSelect
+                    id="issue-station-location"
+                    label="Station Location"
+                    value={stationLocation}
+                    onChange={setStationLocation}
+                    stations={stations}
+                    accentColor="blue"
                   />
-                  <div className="text-right text-[11px] text-gray-400 mt-1">
-                    Maximum 600 characters ({600 - description.length} remaining)
-                  </div>
                 </div>
 
-                {/* Photo / Ticket Proof Attachment */}
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
-                    Photo / Ticket Proof Attachment (Optional)
-                  </label>
-                  <div className="border-2 border-dashed border-gray-200 hover:border-slate-400 bg-slate-50/50 rounded-xl p-6 text-center transition-colors cursor-pointer">
-                    <UploadCloud className="w-8 h-8 text-blue-600 mx-auto mb-2" />
-                    <p className="text-xs font-semibold text-gray-800">
-                      Drop photo of carriage or station board
-                    </p>
-                    <p className="text-[11px] text-gray-400 mt-0.5">
-                      PNG, JPG or HEIC (Maximum file size 6MB)
-                    </p>
-                  </div>
-                </div>
-
-                {/* Action Bar */}
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-gray-100">
-                  <div className="flex items-center gap-1.5 text-xs text-gray-500">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    <span>GPS & station stamp attached automatically</span>
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#0B1A2C] hover:bg-slate-800 text-white font-semibold text-sm px-6 py-3 rounded-lg shadow-sm transition-colors"
+                <div className="md:col-span-2">
+                  <label
+                    htmlFor="issue-travel-date"
+                    className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5"
                   >
-                    <Send className="w-4 h-4" />
-                    <span>{submitting ? 'Dispatching Report...' : 'Submit Railway Report'}</span>
-                  </button>
-                </div>
-              </form>
-            </div>
-
-            {/* Civic Accountability Banner under Form */}
-            <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm flex flex-col sm:flex-row items-center gap-5">
-              <div className="w-full sm:w-44 h-28 rounded-lg overflow-hidden shrink-0 bg-gradient-to-tr from-emerald-800 to-teal-600 flex items-end p-2 text-white relative">
-                <div className="absolute inset-0 bg-black/20"></div>
-                <span className="relative text-[10px] font-bold bg-black/60 px-2 py-0.5 rounded">
-                  Kadugannawa Incline
-                </span>
-              </div>
-              <div>
-                <span className="text-[10px] uppercase font-bold tracking-wider text-emerald-700 block mb-1">
-                  Civic Accountability
-                </span>
-                <h3 className="text-sm font-bold text-gray-900 mb-1">
-                  How Your Report Resolves Commuter Friction
-                </h3>
-                <p className="text-xs text-gray-600 leading-relaxed">
-                  Reports filed on TrainTrack Sri Lanka are synchronized directly with Department of Railways Divisional Superintendents in Colombo, Kandy, Nawalapitiya, and Anuradhapura to verify physical defects within scheduled maintenance cycles.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Right Column: My Reports, Hotspots, Helpline (4 Cols on desktop) */}
-          <div className="lg:col-span-4 space-y-6">
-            {/* My Reports Card */}
-            <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
-              <div className="flex items-center justify-between border-b border-gray-100 pb-3 mb-4">
-                <div className="flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-gray-700" />
-                  <h3 className="font-bold text-sm text-gray-900">My Reports</h3>
-                </div>
-                <span className="text-[11px] font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full">
-                  {myReports.length || 3} Tracked
-                </span>
-              </div>
-
-              <div className="space-y-3">
-                {/* Item 1 */}
-                <div className="p-3 bg-slate-50/70 rounded-lg border border-slate-200/80 space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs font-bold text-slate-900">TR-1024</span>
-                    <span className="text-[10px] font-semibold bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full">
-                      Under Review
-                    </span>
-                    <span className="text-[10px] text-gray-400">Today, 09:15 AM</span>
-                  </div>
-                  <h4 className="text-xs font-bold text-gray-900">Train Delay & Inoperative Fan</h4>
-                  <p className="text-[11px] text-gray-500">Colombo Fort → Kandy (Train 1015)</p>
-                  <div className="pt-1.5 border-t border-slate-200/60 text-[10px] text-slate-600 flex items-start gap-1">
-                    <span className="font-semibold text-slate-800">Assigned:</span>
-                    <span>Rambukkana Technical Division. Inspection underway.</span>
+                    Travel Date
+                  </label>
+                  <div className="relative">
+                    <Calendar className="w-4 h-4 text-[#2563EB] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="issue-travel-date"
+                      type="date"
+                      value={date}
+                      onChange={(e) => setDate(e.target.value)}
+                      className="w-full h-12 pl-9 pr-2 bg-slate-50/80 border border-slate-200 rounded-xl text-xs font-semibold text-[#101D2B] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB]"
+                    />
                   </div>
                 </div>
 
-                {/* Item 2 */}
-                <div className="p-3 bg-slate-50/70 rounded-lg border border-slate-200/80 space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs font-bold text-slate-900">TR-1018</span>
-                    <span className="text-[10px] font-semibold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
-                      Resolved
-                    </span>
-                    <span className="text-[10px] text-gray-400">2 days ago</span>
-                  </div>
-                  <h4 className="text-xs font-bold text-gray-900">Cleanliness in Washrooms</h4>
-                  <p className="text-[11px] text-gray-500">Colombo Fort → Galle (Ruhunu Kumari)</p>
-                  <div className="pt-1.5 border-t border-slate-200/60 text-[10px] text-slate-600 flex items-start gap-1">
-                    <span className="font-semibold text-slate-800">Action:</span>
-                    <span>Sanitation crew deployed at Galle station terminal.</span>
-                  </div>
-                </div>
-
-                {/* Item 3 */}
-                <div className="p-3 bg-slate-50/70 rounded-lg border border-slate-200/80 space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs font-bold text-slate-900">TR-0992</span>
-                    <span className="text-[10px] font-semibold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
-                      Resolved
-                    </span>
-                    <span className="text-[10px] text-gray-400">28 Aug 2026</span>
-                  </div>
-                  <h4 className="text-xs font-bold text-gray-900">Severe Overcrowding at Peak Hour</h4>
-                  <p className="text-[11px] text-gray-500">Gampaha → Colombo Fort</p>
-                  <div className="pt-1.5 border-t border-slate-200/60 text-[10px] text-slate-600 flex items-start gap-1">
-                    <span className="font-semibold text-slate-800">Action:</span>
-                    <span>Additional commuter carriage scheduled on train 1072.</span>
+                <div className="md:col-span-2">
+                  <label
+                    htmlFor="issue-travel-time"
+                    className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5"
+                  >
+                    Travel Time
+                  </label>
+                  <div className="relative">
+                    <Clock className="w-4 h-4 text-[#059669] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="issue-travel-time"
+                      type="time"
+                      value={time}
+                      onChange={(e) => setTime(e.target.value)}
+                      className="w-full h-12 pl-9 pr-2 bg-slate-50/80 border border-slate-200 rounded-xl text-xs font-semibold text-[#101D2B] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#059669]/20 focus:border-[#059669]"
+                    />
                   </div>
                 </div>
-              </div>
-
-              <div className="mt-4 pt-3 border-t border-gray-100 text-center">
-                <Link
-                  to="/my-reports"
-                  className="text-xs font-bold text-blue-600 hover:text-blue-800 inline-flex items-center gap-1"
-                >
-                  <span>View All Tracked Submissions</span>
-                  <ArrowRight className="w-3 h-3" />
-                </Link>
               </div>
             </div>
 
-            {/* Report Hotspots Today */}
-            <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
-                  Report Hotspots Today
-                </span>
-                <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
-                  Main Line Active
-                </span>
-              </div>
-
-              {/* Map Illustration Box */}
-              <div className="h-32 rounded-lg bg-[#e5eff8] border border-blue-100 relative overflow-hidden flex items-center justify-center p-3">
-                <div className="absolute inset-0 bg-gradient-to-b from-blue-50/40 to-slate-200/50"></div>
-                <div className="relative text-center">
-                  <Map className="w-6 h-6 text-blue-600 mx-auto mb-1 opacity-75" />
-                  <span className="text-xs font-bold text-slate-700 block">
-                    Colombo ↔ Rambukkana ↔ Kadugannawa
+            {/* E. Issue Description */}
+            <div className="space-y-2 pt-2 border-t border-slate-100">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <label
+                    htmlFor="issue-description"
+                    className="text-sm font-bold text-[#101D2B] block"
+                  >
+                    Describe the Issue
+                  </label>
+                  <span className="text-xs text-slate-500">
+                    Please provide as much detail as possible to help us understand and investigate the problem.
                   </span>
-                  <span className="text-[10px] text-slate-500">Hill Country Railway Gradient</span>
                 </div>
-              </div>
-
-              <p className="text-xs text-gray-600 leading-snug">
-                High incident volume concentrated around the Kadugannawa – Rambukkana mountain pass due to monsoon track clearing.
-              </p>
-            </div>
-
-            {/* Railway Urgent Helpline */}
-            <div className="bg-[#0B1A2C] text-white rounded-xl p-5 shadow-sm space-y-3 border border-slate-800">
-              <div className="flex items-center gap-2 text-red-400">
-                <AlertTriangle className="w-4 h-4" />
-                <h4 className="text-xs font-bold uppercase tracking-wider text-white">
-                  Railway Urgent Helpline
-                </h4>
-              </div>
-
-              <p className="text-xs text-slate-300 leading-relaxed">
-                In case of severe derailment danger, fallen trees across tracks, medical distress, or safety security incidents, contact emergency officers immediately.
-              </p>
-
-              <div className="bg-[#12253c] p-3 rounded-lg border border-slate-700/80 flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] text-slate-400 uppercase tracking-wider block">Central Center Hotline</span>
-                  <span className="text-lg font-black text-white">1971</span>
-                </div>
-                <a
-                  href="tel:1971"
-                  className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-3 py-1.5 rounded transition-colors inline-flex items-center gap-1"
+                <span
+                  className={`text-xs font-mono tabular-nums ${
+                    description.length > 950 ? 'text-amber-600 font-bold' : 'text-slate-400'
+                  }`}
                 >
-                  <PhoneCall className="w-3 h-3" />
-                  <span>Dial Toll-Free</span>
-                </a>
+                  {description.length}/1000
+                </span>
               </div>
 
-              <div className="bg-[#12253c] p-3 rounded-lg border border-slate-700/80 flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] text-slate-400 uppercase tracking-wider block">Railway Security Police</span>
-                  <span className="text-xs font-bold text-white">011-2434215</span>
-                </div>
-                <a
-                  href="tel:0112434215"
-                  className="bg-slate-700 hover:bg-slate-600 text-white font-bold text-xs px-3 py-1.5 rounded transition-colors inline-flex items-center gap-1"
-                >
-                  <PhoneCall className="w-3 h-3" />
-                  <span>Call Direct</span>
-                </a>
-              </div>
-            </div>
-          </div>
-        </div>
+              <textarea
+                id="issue-description"
+                rows={4}
+                minLength={5}
+                maxLength={1000}
+                value={description}
+                onChange={(e) => {
+                  setDescription(e.target.value);
+                  if (descriptionError && e.target.value.trim().length >= 5) {
+                    setDescriptionError('');
+                  }
+                }}
+                placeholder="Describe what happened, where it occurred and any additional information that may help us investigate..."
+                className={`w-full p-4 bg-slate-50/80 border rounded-xl text-sm text-[#101D2B] placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 transition-all resize-y ${
+                  descriptionError
+                    ? 'border-red-400 focus:ring-red-200'
+                    : 'border-slate-200 focus:ring-[#2563EB]/20 focus:border-[#2563EB]'
+                }`}
+              />
 
-        {/* Community Verification Strip Banner */}
-        <div className="mt-8 bg-white rounded-xl border border-gray-200 p-4 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-              <CheckCircle2 className="w-4 h-4" />
+              {descriptionError && (
+                <p className="text-xs font-semibold text-red-600 flex items-center gap-1.5">
+                  <AlertCircle className="w-3.5 h-3.5" />
+                  <span>{descriptionError}</span>
+                </p>
+              )}
             </div>
-            <div>
-              <h5 className="text-xs font-bold text-gray-900">Community Verification System</h5>
-              <p className="text-xs text-gray-500">
-                Over 1,200 verified daily Sri Lankan rail commuters maintain real-time transit awareness.
-              </p>
-            </div>
-          </div>
 
-          <Link
-            to="/my-reports"
-            className="text-xs font-bold text-[#0B1A2C] hover:text-blue-800 bg-slate-100 hover:bg-slate-200 px-4 py-2 rounded-lg border border-slate-200 shrink-0 transition-colors"
-          >
-            View System Transparency Log
-          </Link>
-        </div>
-      </div>
+            {/* F. Submission Button */}
+            <div className="pt-2">
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full sm:w-auto sm:min-w-[230px] h-12 inline-flex items-center justify-center gap-2 bg-[#101D2B] hover:bg-[#192D42] disabled:opacity-60 text-white font-bold text-sm px-6 rounded-xl shadow-sm transition-all active:scale-[0.99]"
+              >
+                {submitting ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Send className="w-4 h-4" />
+                )}
+                <span>{submitting ? 'Submitting Report...' : 'Submit Issue Report'}</span>
+              </button>
+            </div>
+          </form>
+        </section>
+
+        {/* 5, 6, 7. My Reported Issues Section */}
+        <MyReportedIssuesSection
+          issues={myReports}
+          loading={reportsLoading}
+          error={reportsError}
+          onRetry={fetchIssues}
+          onViewDetails={handleViewDetails}
+          onScrollToForm={scrollToForm}
+        />
+      </main>
+
+      {/* Report Detail Modal (GET /api/issues/:id) */}
+      <IssueReportModal
+        issue={detailIssue}
+        loading={detailLoading}
+        error={detailError}
+        onClose={() => {
+          setDetailIssue(null);
+          setDetailError('');
+          setDetailLoading(false);
+        }}
+      />
     </div>
   );
 };

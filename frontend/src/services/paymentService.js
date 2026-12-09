@@ -1,6 +1,11 @@
 import api from './api';
 
 export const paymentService = {
+  async getPaymentConfig() {
+    const res = await api.get('/payments/config');
+    return res.data?.data;
+  },
+
   async createPayment({ bookingId, demoCardNumber, cardholderName, method }) {
     const res = await api.post('/payments/create', {
       bookingId,

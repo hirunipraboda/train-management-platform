@@ -11,9 +11,27 @@ export const bookingService = {
     return res.data?.data || [];
   },
 
+  async getBookingsPaginated(filter = {}) {
+    const res = await api.get('/bookings', { params: filter });
+    return {
+      items: res.data?.data || [],
+      pagination: res.data?.pagination || res.data?.meta || {
+        page: 1,
+        limit: 20,
+        total: (res.data?.data || []).length,
+        totalPages: 1,
+      },
+    };
+  },
+
   async getBooking(id) {
     const res = await api.get(`/bookings/${id}`);
     return res.data?.data;
+  },
+
+  async getBookingTickets(id) {
+    const res = await api.get(`/bookings/${id}/tickets`);
+    return res.data?.data || [];
   },
 
   async cancelBooking(id) {

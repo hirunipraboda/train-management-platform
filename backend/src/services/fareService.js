@@ -1,5 +1,6 @@
 import { Fare } from '../models/Fare.js';
 import { Station } from '../models/Station.js';
+import { buildSafeRegex } from '../utils/regex.js';
 import { TRAIN_CLASSES, PASSENGER_TYPES } from '../utils/constants.js';
 import mongoose from 'mongoose';
 
@@ -63,9 +64,9 @@ export const fareService = {
       throw err;
     }
 
-    // Resolve stations by name or code
-    const originRegex = new RegExp(`^${origin.trim()}$`, 'i');
-    const destRegex = new RegExp(`^${destination.trim()}$`, 'i');
+    // Resolve stations by name or code (escaped literal match)
+    const originRegex = buildSafeRegex(origin, { exact: true });
+    const destRegex = buildSafeRegex(destination, { exact: true });
 
     const [originStation, destStation] = await Promise.all([
       Station.findOne({ $or: [{ name: originRegex }, { code: originRegex }] }),

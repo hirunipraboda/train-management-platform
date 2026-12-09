@@ -32,6 +32,31 @@ const paymentSchema = new mongoose.Schema(
       enum: Object.values(PAYMENT_METHODS),
       default: PAYMENT_METHODS.DEMO_CARD,
     },
+    isDemo: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    paymentMode: {
+      type: String,
+      enum: ['demo', 'production'],
+      default: 'demo',
+    },
+    provider: {
+      type: String,
+      trim: true,
+      default: 'DEMO_SANDBOX',
+    },
+    webhookEventId: {
+      type: String,
+      trim: true,
+      unique: true,
+      sparse: true,
+    },
+    verifiedAt: {
+      type: Date,
+      default: null,
+    },
     status: {
       type: String,
       enum: Object.values(PAYMENT_STATUS),
@@ -55,6 +80,20 @@ const paymentSchema = new mongoose.Schema(
     paidAt: {
       type: Date,
       default: null,
+    },
+    refundAmount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    refundedAt: {
+      type: Date,
+      default: null,
+    },
+    refundReference: {
+      type: String,
+      trim: true,
+      default: '',
     },
   },
   {

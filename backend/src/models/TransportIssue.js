@@ -48,10 +48,44 @@ const transportIssueSchema = new mongoose.Schema(
       default: ISSUE_STATUS.UNDER_REVIEW,
       required: true,
     },
+    journeyRoute: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    stationLocation: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    incidentDate: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    incidentTime: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    adminNotes: {
+      type: [
+        {
+          note: { type: String, required: true, trim: true, maxlength: 500 },
+          author: { type: String, trim: true, default: 'Admin' },
+          createdAt: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
+    },
   },
   {
     timestamps: true,
   }
 );
+
+transportIssueSchema.index({ status: 1, severity: 1, createdAt: -1 });
+transportIssueSchema.index({ issueType: 1, createdAt: -1 });
+transportIssueSchema.index({ createdAt: -1 });
 
 export const TransportIssue = mongoose.model('TransportIssue', transportIssueSchema);
