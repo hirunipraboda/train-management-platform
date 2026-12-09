@@ -4,7 +4,9 @@ export const ADMIN_TOKEN_STORAGE_KEY = 'traintrack_admin_token';
 export const ADMIN_AUTH_EXPIRED_EVENT = 'traintrack:admin-auth-expired';
 
 const adminApi = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'https://sef-hackathon-23.onrender.com/api',
+  baseURL:
+    import.meta.env.VITE_API_URL ||
+    'https://train-management-platform-git-main-hiruniprabodas-projects.vercel.app/api',
   headers: {
     'Content-Type': 'application/json',
   },
