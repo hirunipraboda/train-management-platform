@@ -19,6 +19,7 @@ export const runInTransaction = async (work) => {
     const msg = err?.message || '';
     const isUnsupportedStandalone =
       err?.code === 20 ||
+      err?.codeName === 'IllegalOperation' ||
       msg.includes('Transaction numbers are only allowed on a replica set') ||
       msg.includes('Transactions are not supported');
 

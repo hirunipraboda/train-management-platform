@@ -2,7 +2,7 @@ import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { Station } from '../src/models/Station.js';
 import { Train } from '../src/models/Train.js';
 import { Route } from '../src/models/Route.js';
@@ -53,7 +53,10 @@ describe('Phase 2 Payment Security & Transaction Integrity (AUD-004)', () => {
   };
 
   before(async () => {
-    mongod = await MongoMemoryServer.create();
+    mongod = await MongoMemoryReplSet.create({
+      replSet: { count: 1 },
+      instanceOpts: [{ launchTimeout: 30000 }],
+    });
     await mongoose.connect(mongod.getUri());
     const { app } = await import('../src/server.js');
     server = app.listen(0);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import mongoose from 'mongoose';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { signAuthToken } from '../src/middleware/authMiddleware.js';
 import { validateSecuritySecrets, getJwtSecret, getTicketQrSecret } from '../src/config/secrets.js';
 import { verifyTicketQr } from '../src/services/paymentService.js';
@@ -43,7 +43,10 @@ describe('Phase 1 Critical Security Remediation (AUD-001, AUD-002, AUD-003)', ()
   let testIssue;
 
   before(async () => {
-    mongod = await MongoMemoryServer.create();
+    mongod = await MongoMemoryReplSet.create({
+      replSet: { count: 1 },
+      instanceOpts: [{ launchTimeout: 30000 }],
+    });
     await mongoose.connect(mongod.getUri());
     const { app } = await import('../src/server.js');
     server = app.listen(0);
