@@ -30,6 +30,26 @@ app.use(cors(createCorsOptions()));
 app.use(express.json({ limit: '100kb' }));
 app.use(express.urlencoded({ extended: true, limit: '100kb', parameterLimit: 100 }));
 
+let adminSeeded = false;
+
+// Lazy serverless bootstrap for Vercel: validates secrets, ensures cached MongoDB
+// connection, and provisions initial admin once per cold start without process.exit.
+const ensureServerlessReady = async (req, res, next) => {
+  if (!process.env.VERCEL) return next();
+  try {
+    validateSecuritySecrets();
+    const connected = await connectDB();
+    if (connected && !adminSeeded) {
+      await ensureInitialAdmin();
+      adminSeeded = true;
+    }
+    return next();
+  } catch (err) {
+    err.statusCode = err.statusCode || 503;
+    return next(err);
+  }
+};
+
 // Liveness endpoint (indicates Express process is running)
 app.get('/api/health', (req, res) => {
   res.status(200).json({
@@ -40,7 +60,7 @@ app.get('/api/health', (req, res) => {
 });
 
 // Readiness endpoint (reflects actual MongoDB connectivity without leaking connection details)
-app.get('/api/health/ready', (req, res) => {
+app.get('/api/health/ready', ensureServerlessReady, (req, res) => {
   if (!isDatabaseReady()) {
     return res.status(503).json({
       success: false,
@@ -56,7 +76,7 @@ app.get('/api/health/ready', (req, res) => {
 });
 
 // Mount modular API routes
-app.use('/api', apiRouter);
+app.use('/api', ensureServerlessReady, apiRouter);
 
 // 404 handler
 app.use(notFoundHandler);
@@ -106,10 +126,11 @@ const startServer = async () => {
   return server;
 };
 
-// Export app for testing and run when invoked directly
+// Export app for Vercel serverless runtime and testing; run listener only outside test/Vercel
 export { app, startServer };
+export default app;
 
-if (process.env.NODE_ENV !== 'test') {
+if (process.env.NODE_ENV !== 'test' && !process.env.VERCEL) {
   startServer().catch((err) => {
     console.error(`❌ [Startup] ${err.message}`);
     process.exit(1);
