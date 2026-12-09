@@ -305,6 +305,9 @@ export const bookingService = {
     const serviceFee = 0;
     const totalAmount = subtotal + serviceFee;
 
+    // 9.5 Ensure static coach/seat catalog exists outside the booking transaction
+    await seatInventoryService.ensureCoachesAndSeatsForTrain(train || schedule.trainId);
+
     // 10. Transactional Trip Resolution, Seat Locking & Booking Creation
     const savedBookingId = await runInTransaction(async (session) => {
       const trip = tripId && mongoose.isValidObjectId(tripId)

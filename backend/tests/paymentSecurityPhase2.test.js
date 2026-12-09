@@ -8,6 +8,11 @@ import { Train } from '../src/models/Train.js';
 import { Route } from '../src/models/Route.js';
 import { Schedule } from '../src/models/Schedule.js';
 import { Fare } from '../src/models/Fare.js';
+import { TrainTrip } from '../src/models/TrainTrip.js';
+import { Coach } from '../src/models/Coach.js';
+import { Seat } from '../src/models/Seat.js';
+import { SeatInventory } from '../src/models/SeatInventory.js';
+import { Payment } from '../src/models/Payment.js';
 import { Ticket } from '../src/models/Ticket.js';
 import { Booking } from '../src/models/Booking.js';
 import { verifyTicketQr } from '../src/services/paymentService.js';
@@ -48,8 +53,9 @@ describe('Phase 2 Payment Security & Transaction Integrity (AUD-004)', () => {
         passengerDetails: [{ name: 'Pay Test Passenger', email: 'paya@example.com' }],
       }),
     });
-    assert.equal(res.status, 201);
-    return (await res.json()).data;
+    const resText = await res.text();
+    assert.equal(res.status, 201, `Pending booking creation failed: ${resText}`);
+    return JSON.parse(resText).data;
   };
 
   before(async () => {
@@ -58,6 +64,15 @@ describe('Phase 2 Payment Security & Transaction Integrity (AUD-004)', () => {
       instanceOpts: [{ launchTimeout: 30000 }],
     });
     await mongoose.connect(mongod.getUri());
+    await Promise.all([
+      TrainTrip.init(),
+      Coach.init(),
+      Seat.init(),
+      SeatInventory.init(),
+      Booking.init(),
+      Payment.init(),
+      Ticket.init(),
+    ]);
     const { app } = await import('../src/server.js');
     server = app.listen(0);
     const { port } = server.address();

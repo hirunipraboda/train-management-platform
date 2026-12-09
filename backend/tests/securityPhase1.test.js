@@ -12,6 +12,13 @@ import { Train } from '../src/models/Train.js';
 import { Route } from '../src/models/Route.js';
 import { Schedule } from '../src/models/Schedule.js';
 import { Fare } from '../src/models/Fare.js';
+import { TrainTrip } from '../src/models/TrainTrip.js';
+import { Coach } from '../src/models/Coach.js';
+import { Seat } from '../src/models/Seat.js';
+import { SeatInventory } from '../src/models/SeatInventory.js';
+import { Booking } from '../src/models/Booking.js';
+import { Payment } from '../src/models/Payment.js';
+import { Ticket } from '../src/models/Ticket.js';
 import { TransportIssue } from '../src/models/TransportIssue.js';
 import { ROLES, TRAIN_CLASSES, PASSENGER_TYPES } from '../src/utils/constants.js';
 
@@ -48,6 +55,15 @@ describe('Phase 1 Critical Security Remediation (AUD-001, AUD-002, AUD-003)', ()
       instanceOpts: [{ launchTimeout: 30000 }],
     });
     await mongoose.connect(mongod.getUri());
+    await Promise.all([
+      TrainTrip.init(),
+      Coach.init(),
+      Seat.init(),
+      SeatInventory.init(),
+      Booking.init(),
+      Payment.init(),
+      Ticket.init(),
+    ]);
     const { app } = await import('../src/server.js');
     server = app.listen(0);
     const { port } = server.address();
@@ -152,8 +168,9 @@ describe('Phase 1 Critical Security Remediation (AUD-001, AUD-002, AUD-003)', ()
         userId: passengerBId, // Spoof attempt
       }),
     });
-    assert.equal(createA.status, 201);
-    bookingA = (await createA.json()).data;
+    const createAText = await createA.text();
+    assert.equal(createA.status, 201, `Booking A creation failed: ${createAText}`);
+    bookingA = JSON.parse(createAText).data;
     assert.equal(String(bookingA.user), passengerAId);
 
     // Create Booking B & Pay for Booking B (generates payment + tickets)
@@ -173,8 +190,9 @@ describe('Phase 1 Critical Security Remediation (AUD-001, AUD-002, AUD-003)', ()
         passengerDetails: [{ name: 'Passenger Beta', email: 'beta@example.com' }],
       }),
     });
-    assert.equal(createB.status, 201);
-    bookingB = (await createB.json()).data;
+    const createBText = await createB.text();
+    assert.equal(createB.status, 201, `Booking B creation failed: ${createBText}`);
+    bookingB = JSON.parse(createBText).data;
 
     const payB = await fetch(`${baseUrl}/payments/create`, {
       method: 'POST',
