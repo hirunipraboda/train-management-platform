@@ -210,6 +210,11 @@ describe('Phase 2 Payment Security & Transaction Integrity (AUD-004)', () => {
     assert.equal(freshBooking.bookingStatus, BOOKING_STATUS.PENDING_PAYMENT);
     assert.equal(freshBooking.paymentStatus, PAYMENT_STATUS.FAILED);
 
+    const persistedPayment = await Payment.findOne({ booking: booking._id });
+    assert.ok(persistedPayment, 'Failed demo payment record should be persisted');
+    assert.equal(persistedPayment.status, PAYMENT_STATUS.FAILED);
+    assert.equal(persistedPayment.isDemo, true);
+
     const tickets = await Ticket.find({ bookingId: booking._id });
     assert.equal(tickets.length, 0);
   });

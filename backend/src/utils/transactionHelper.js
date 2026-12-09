@@ -21,7 +21,8 @@ export const runInTransaction = async (work) => {
       err?.code === 20 ||
       err?.codeName === 'IllegalOperation' ||
       msg.includes('Transaction numbers are only allowed on a replica set') ||
-      msg.includes('Transactions are not supported');
+      msg.includes('Transactions are not supported') ||
+      msg.includes('does not support retryable writes');
 
     if (isUnsupportedStandalone) {
       if (process.env.NODE_ENV === 'production') {

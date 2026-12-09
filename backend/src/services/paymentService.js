@@ -188,7 +188,7 @@ export const paymentService = {
     }
 
     // ==================== DEMO MODE (EXPLICITLY LABELED) ====================
-    return await runInTransaction(async (session) => {
+    const txResult = await runInTransaction(async (session) => {
       let booking = null;
       if (mongoose.isValidObjectId(bookingId)) {
         booking = await Booking.findById(bookingId).session(session);
@@ -248,12 +248,12 @@ export const paymentService = {
         booking.paymentStatus = PAYMENT_STATUS.FAILED;
         await booking.save({ session });
 
-        const err = new Error(
-          'Demo payment declined (simulated test card ending in 0002). No real money was charged.'
-        );
-        err.statusCode = 402;
-        err.paymentDetails = failedPayment;
-        throw err;
+        // Return instead of throwing inside runInTransaction so the FAILED payment
+        // record and booking.paymentStatus = 'FAILED' commit atomically rather than rolling back.
+        return {
+          declined: true,
+          payment: failedPayment,
+        };
       }
 
       // Confirm locked seats before marking booking CONFIRMED
@@ -304,6 +304,17 @@ export const paymentService = {
           'Demo payment confirmed (simulated transaction — no real money charged). Demonstration tickets issued.',
       };
     });
+
+    if (txResult?.declined) {
+      const err = new Error(
+        'Demo payment declined (simulated test card ending in 0002). No real money was charged.'
+      );
+      err.statusCode = 402;
+      err.paymentDetails = txResult.payment;
+      throw err;
+    }
+
+    return txResult;
   },
 
   /**
