@@ -1,333 +1,994 @@
-# TrainTrack Sri Lanka
-> *"Plan. Travel. Improve."*
+# **TrainTrack Sri Lanka**
 
-A modern, TRAIN-ONLY public transportation web application specifically engineered for Sri Lankan railway passengers, built with the MERN stack (MongoDB, Express.js, React, Node.js).
+### **Railway Information, Ticket Booking, Live Tracking & Administration Platform**
 
----
+[Live Demo](https://train-management-platform-j6f5.vercel.app/?utm_source=chatgpt.com)\
+[React](https://react.dev/?utm_source=chatgpt.com)\
+[Node.js](https://nodejs.org/?utm_source=chatgpt.com)\
+[MongoDB](https://www.mongodb.com/?utm_source=chatgpt.com)\
+[Vercel](https://vercel.com/?utm_source=chatgpt.com)
 
-## 🌐 Live Deployed Application
+**TrainTrack** is a full-stack MERN railway information, ticket booking, live tracking, and administration platform designed for the Sri Lankan railway domain.
 
-- **Frontend Application**: [https://sef-hackathon-23-1.onrender.com](https://sef-hackathon-23-1.onrender.com)
-- **Backend API Service**: [https://sef-hackathon-23.onrender.com](https://sef-hackathon-23.onrender.com)
-- **API Health Check**: [https://sef-hackathon-23.onrender.com/api/health](https://sef-hackathon-23.onrender.com/api/health)
+The platform provides passengers with a convenient way to explore railway routes, search train schedules, check seat availability, book tickets, calculate fares, and monitor train movements. It also provides a dedicated administration portal for managing railway operations, bookings, passengers, schedules, and system analytics.
 
----
+**Live Application:** [https://train-management-platform-j6f5.vercel.app/](https://train-management-platform-j6f5.vercel.app/?utm_source=chatgpt.com)
 
-## Project Overview
+**GitHub Repository:** [https://github.com/hirunipraboda/train-management-platform](https://github.com/hirunipraboda/train-management-platform?utm_source=chatgpt.com)
 
-Sri Lanka Railways is one of the most vital national public transit networks, carrying hundreds of thousands of commuters, regional travelers, and tourists daily. **TrainTrack Sri Lanka** is a unified digital railway passenger platform that provides accurate schedule searching, transparent ticket fare estimation across coach classes, crowd-sourced incident and delay reporting, and passenger journey feedback.
+**Backend API:** [https://train-management-platform.vercel.app/api](https://train-management-platform.vercel.app/api?utm_source=chatgpt.com)
 
-## Problem
+> **Important – Demo Payment Notice:** TrainTrack currently operates in Demo Payment Mode (`PAYMENT_MODE=demo`) for academic evaluation and demonstration. All checkout transactions, payment references (`DEMO-PAY-*` / `DEMO-TXN-*`), and e-tickets are simulated records. No real money is charged.
 
-Passengers utilizing Sri Lanka's railway system frequently encounter challenges such as:
-1. Difficulty locating up-to-date departure and arrival timings across lines (Coast line, Main line, Northern line).
-2. Unclear multi-tier coach fare structures (First Class AC, Second Class, Third Class, adult vs. child fares).
-3. Lack of an official, transparent channel to report delays, overcrowding, sanitation issues, or broken infrastructure.
-4. Absence of aggregated community passenger feedback to evaluate train comfort, punctuality, and service quality.
+## **Table of Contents**
 
-## Solution
+1. Project Overview
+2. Key Features
+3. Technology Stack
+4. System Architecture
+5. Security & Performance
+6. Project Structure
+7. API Documentation
+8. Environment Variables
+9. Installation & Setup
+10. Testing & CI/CD
+11. Deployment
+12. Future Enhancements
 
-TrainTrack Sri Lanka solves these challenges by providing:
-- A responsive, intuitive portal tailored exclusively to trains.
-- High-efficiency schedule lookups with intermediate station halt timelines.
-- Real-time journey fare computation based on Sri Lanka Railways distance tariffs.
-- A trackable incident reporting workflow with report IDs (`TT-XXXX`) and lifecycle status tracking (`UNDER_REVIEW` → `IN_PROGRESS` → `RESOLVED`).
-- Multi-metric passenger rating aggregation (punctuality, comfort, cleanliness, and staff service).
+## **1. Project Overview**
 
-## Main Features
+TrainTrack aims to provide a centralized digital railway management solution that improves the accessibility of railway information and simplifies passenger interactions with railway services.
 
-- **Direct & Connecting Train Search**: Find trains connecting major Sri Lankan terminals (Colombo Fort, Kandy, Galle, Jaffna, etc.).
-- **Visual Station Timelines**: View stop orders, scheduled arrivals, and distance milestones.
-- **Dynamic Fare Breakdown**: Calculate per-passenger and group trip expenses by class and passenger age.
-- **Incident Lifecycle Management**: Report service breakdowns with trackable tickets and severity tags.
-- **Passenger Review Dashboard**: Submit travel reviews and view 5-star ratings across 4 operational criteria.
-- **Modular MERN Architecture**: Clear separation of concerns designed for independent team component development.
+The system consists of two primary interfaces:
 
----
+**Passenger Portal**
 
-## Four Main Components
+Enables passengers to search for train journeys, view schedules, check seat availability, book tickets, make simulated payments, access electronic tickets, and report railway-related issues.
 
-The system architecture is strictly organized into four independent functional components:
+**Administration Portal**
 
-### Component 1: Route & Schedule Management
-- **Purpose**: Allow passengers to search railway routes and view operational train timetables.
-- **Key Capabilities**: Station selection, travel date filtering, train type filtering (Express, Intercity, Normal), departure sorting, train status indicators, and intermediate stop timelines.
-- **Recommended Branch**: `feature/routes-schedules`
+Provides administrators with tools to manage railway resources, including trains, stations, routes, schedules, fares, passengers, bookings, feedback, and operational reports.
 
-### Component 2: Fare Calculator & Trip Cost
-- **Purpose**: Calculate estimated railway journey ticket expenses before traveling.
-- **Key Capabilities**: Origin and destination station selection, train class selection (`FIRST`, `SECOND`, `THIRD`), passenger type (`ADULT`, `CHILD`), quantity multiplier, and strict input validation.
-- **Recommended Branch**: `feature/fare-calculator`
+The application follows a modular full-stack architecture using React for the frontend, Node.js and Express.js for backend services, and MongoDB for persistent data storage.
 
-### Component 3: Transport Issue Reporting
-- **Purpose**: Allow passengers to log railway service issues and monitor remediation.
-- **Key Capabilities**: Incident logging (Delays, Overcrowding, Unsafe Conditions, Cleanliness, Broken Facilities, Staff Service), automated unique tracking ID generation (`TT-XXXX`), status workflow (`UNDER_REVIEW` → `IN_PROGRESS` → `RESOLVED`), and status filtering.
-- **Recommended Branch**: `feature/issue-reporting`
+## **2. Key Features**
 
-### Component 4: Passenger Feedback & Rating
-- **Purpose**: Allow passengers to rate travel experiences and view community ratings.
-- **Key Capabilities**: 5-point rating submission across 5 dimensions (Overall, Punctuality, Cleanliness, Comfort, Staff Service), review comments, and real-time MongoDB aggregation metrics per train.
-- **Recommended Branch**: `feature/feedback-rating`
+### **2.1 Passenger Portal**
 
----
+**1. Railway Homepage**
 
-## Technology Stack
+- Responsive homepage with a cinematic railway hero video.
+- Mobile-friendly video fallbacks and reduced-motion support.
+- Animated railway network statistics, including 1,508+ KM and 300+ trains.
+- Featured Sri Lankan trains:
+  - Podi Menike
+  - Udarata Menike
+  - Yal Devi
+  - Ruhunu Kumari
+  - Udaya Devi
+  - Meenagaya
+- Railway history and informational sections.
 
-### Frontend
-- **Framework**: React 18
-- **Tooling & Bundler**: Vite
-- **Language**: JavaScript (ES6+)
-- **Styling**: Tailwind CSS
-- **Routing**: React Router DOM (v6)
-- **HTTP Client**: Axios
-- **Iconography**: Lucide React
-- **Target Deployment**: Vercel
+**2. Train Routes & Schedule Search**
 
-### Backend
-- **Runtime**: Node.js (ES Modules)
-- **Framework**: Express.js
-- **Database ODM**: Mongoose
-- **CORS Management**: cors
-- **Environment Management**: dotenv
-- **Development Monitor**: nodemon
-- **Target Deployment**: Render
+- Searchable railway station dropdowns displaying station names and codes.
+- Search journeys using departure and destination stations.
+- Direct and intermediate-stop route matching.
+- Date-based journey searching.
+- Service-type filters:
+  - Express
+  - Intercity
+  - Slow/Normal
+- Overnight journey arrival handling using the `Asia/Colombo` timezone.
 
-### Database
-- **Database**: MongoDB Atlas
+**3. Seat Availability & Ticket Booking**
 
----
+- Real-time seat availability checking.
+- Segment-based seat inventory management.
+- Seat locking to prevent conflicting reservations.
+- MongoDB ACID transactions for safe concurrent bookings.
+- Server-side fare calculation.
+- Support for First, Second, and Third Class bookings.
+- Passenger profile autofill during booking.
+- Manual editing of autofilled passenger details.
 
-## Project Structure
+**4. Demo Payment & Electronic Tickets**
 
-```text
-TrainTrack-SriLanka/
-│
-├── frontend/                     # React + Vite client
-│   ├── public/                   # Static assets
-│   ├── src/
-│   │   ├── assets/               # Media and logos
-│   │   ├── components/           # Reusable placeholder components
-│   │   ├── context/              # Application state contexts
-│   │   ├── hooks/                # Custom React hooks
-│   │   ├── layouts/              # MainLayout, Navbar, Footer
-│   │   ├── pages/                # Pages for the 4 core components
-│   │   ├── services/             # Centralized Axios API services
-│   │   ├── utils/                # Helper utilities
-│   │   ├── App.jsx               # Client routes definition
-│   │   ├── index.css             # Tailwind base & styles
-│   │   └── main.jsx              # DOM entry point
-│   ├── .env.example              # Frontend environment template
-│   ├── package.json              # Frontend dependencies and scripts
-│   ├── vite.config.js            # Vite configuration
-│   └── README.md
-│
-├── backend/                      # Node.js + Express API server
-│   ├── src/
-│   │   ├── config/               # Database connection (db.js)
-│   │   ├── controllers/          # HTTP request handlers
-│   │   ├── middleware/           # Error handler & validation middleware
-│   │   ├── models/               # Mongoose data models
-│   │   ├── routes/               # Modular Express routes
-│   │   ├── seed/                 # Realistic Sri Lankan railway seed data & script
-│   │   ├── services/             # Business & data service logic
-│   │   ├── utils/                # Standardized API response & constants
-│   │   └── server.js             # Express server entry point
-│   ├── .env.example              # Backend environment template
-│   ├── package.json              # Backend dependencies and scripts
-│   └── README.md
-│
-├── .gitignore                    # Git ignore file
-└── README.md                     # Root project documentation
+- Simulated card payment checkout.
+- Explicit demo payment disclosure.
+- Test payment failure scenarios.
+- Failed transactions are recorded without issuing tickets.
+- Printable electronic boarding passes.
+- QR-code-based ticket verification using HMAC-SHA256 signed payloads.
+- Secure QR signing through `TICKET_QR_SECRET`.
+
+**5. My Bookings**
+
+- View personal booking history.
+- Paginated booking dashboard.
+- Filter bookings by status.
+- View booking details and electronic tickets.
+- Cancel eligible bookings.
+- Release reserved seats when bookings are cancelled.
+
+**6. Railway Fare Calculator**
+
+- Calculate fares based on origin and destination.
+- Class-based fare calculation.
+- Popular Sri Lankan railway routes.
+- LKR-based fare display.
+
+**7. Live Railway Tracking**
+
+- Interactive railway tracking map.
+- OpenStreetMap integration.
+- React-Leaflet map visualization.
+- Railway corridor and station markers.
+- Train position monitoring.
+- GPS and station-reported position support.
+- Explicit tracking data freshness indicators:
+  - GPS
+  - Station Reported
+  - Estimated
+  - Stale
+
+**8. Passenger Feedback & Reviews**
+
+- Submit train-specific ratings.
+- Star-based rating system.
+- Passenger reviews and comments.
+- Feedback management and moderation through the admin portal.
+
+**9. Railway Issue Reporting**
+
+Passengers can report railway-related issues using structured categories:
+
+- Train delays
+- Overcrowding
+- Unsafe conditions
+- Cleanliness
+- Broken facilities
+- Staff service
+- Other issues
+
+Features include:
+
+- Unique issue tracking IDs (`TT-*`).
+- Issue lifecycle tracking.
+- Status updates:
+  - `UNDER_REVIEW`
+  - `IN_PROGRESS`
+  - `RESOLVED`
+
+**10. Passenger Authentication & Profile**
+
+- Passenger registration.
+- Secure login and logout.
+- JWT-based authentication.
+- Session validation through `/api/auth/me`.
+- Profile dropdown with avatar initials.
+- Server-side session revocation.
+
+### **2.2 Dedicated Administration Portal**
+
+The administration portal is accessible through `/admin/login`.
+
+Administrators can also be redirected automatically when entering administrator credentials through the standard login page.
+
+**1. Admin Dashboard**
+
+- Live statistics retrieved from MongoDB.
+- Total passengers.
+- Total trains.
+- Total stations.
+- Total routes.
+- Total schedules.
+- Total bookings.
+- Confirmed, pending, and cancelled booking statistics.
+- Open issue counts.
+- Recent system activity.
+
+**2. Train Management**
+
+- Create new trains.
+- Edit train information.
+- Search and filter trains.
+- Update train statuses.
+- Activate and deactivate trains.
+
+**3. Station Management**
+
+- Manage railway stations.
+- Configure station names and codes.
+- Manage provinces.
+- Maintain station geographical coordinates.
+- Reference-protected station deactivation.
+
+**4. Route Management**
+
+- Create and configure railway routes.
+- Define origin and destination stations.
+- Manage intermediate stops.
+- Configure route distances.
+- Activate and deactivate routes.
+
+**5. Schedule Management**
+
+- Create and manage train schedules.
+- Configure departure and arrival times.
+- Manage operating days.
+- Handle schedule suspensions.
+- Configure date-based exceptions.
+
+**6. Booking Management**
+
+- Search bookings using booking references.
+- Filter bookings by status.
+- View booking and ticket details.
+- Manage booking cancellations.
+
+**7. Fare Management**
+
+- Manage railway fares.
+- Configure fares by origin and destination.
+- Configure class-based fares.
+- Manage passenger-type fare records.
+
+**8. Passenger Management**
+
+- Search passenger accounts.
+- View passenger information.
+- View booking counts using MongoDB `$facet` aggregation.
+- Suspend passenger accounts.
+- Reactivate passenger accounts.
+
+**9. Live Tracking Monitor**
+
+- Dedicated administrator tracking interface.
+- Railway telemetry visualization.
+- Interactive OpenStreetMap integration.
+- React-Leaflet map.
+
+**10. Passenger Feedback Moderation**
+
+- Review passenger feedback.
+- View ratings and comments.
+- Moderate submitted feedback.
+
+**11. Issue Report Management**
+
+- Monitor open railway issues.
+- View issue tracking information.
+- Update issue statuses.
+- Add administrator resolution notes.
+- Open-issue badge counter through `/api/admin/issues/open-count`.
+
+**12. Reports & Analytics**
+
+- Booking trend analysis.
+- Booking status distribution.
+- Issue category breakdown.
+- Aggregated administrative reports.
+
+**13. Admin Profile & Security**
+
+- Administrator profile management.
+- Audit log viewer.
+- Password rotation.
+- Automatic session invalidation after password changes.
+- Mandatory default-password change popup until the initial password is changed.
+
+## **3. Technology Stack**
+
+TrainTrack is developed using the MERN stack with additional libraries and tools for authentication, mapping, testing, and deployment.
+
+| Layer                | Technologies                          |
+| -------------------- | ------------------------------------- |
+| Frontend             | React 18, Vite 6                      |
+| Routing              | React Router 7                        |
+| Styling              | Tailwind CSS 3                        |
+| HTTP Client          | Axios                                 |
+| Icons                | Lucide React                          |
+| Mapping              | Leaflet, React-Leaflet, OpenStreetMap |
+| Backend              | Node.js 22, Express 4                 |
+| Backend Architecture | ES Modules (ESM)                      |
+| ODM                  | Mongoose 9                            |
+| Database Driver      | MongoDB Driver 7                      |
+| Database             | MongoDB Atlas                         |
+| Authentication       | Custom HS256 JWT                      |
+| Password Security    | Node.js Crypto, scrypt                |
+| Testing – Backend    | Node.js Native Test Runner            |
+| Testing – Frontend   | Vitest, React Testing Library, jsdom  |
+| Database Testing     | mongodb-memory-server                 |
+| CI/CD                | GitHub Actions                        |
+| Frontend Hosting     | Vercel                                |
+| Backend Hosting      | Vercel Serverless Functions           |
+
+## **4. System Architecture**
+
+TrainTrack follows a client-server architecture with a modular backend and centralized database.
+
+### **High-Level Architecture**
+
+```
+              PASSENGERS / ADMINISTRATORS
+                         |
+                         v
+                REACT FRONTEND
+                   (Vercel)
+                         |
+                         | Axios / HTTP
+                         v
+                 EXPRESS REST API
+                   (Vercel)
+                         |
+           +-------------+-------------+
+           |             |             |
+           v             v             v
+       Controllers   Middleware     Services
+           |             |             |
+           +-------------+-------------+
+                         |
+                         v
+                   MONGOOSE ODM
+                         |
+                         v
+                   MONGODB ATLAS
+                         |
+          +--------------+--------------+
+          |              |              |
+          v              v              v
+       Passenger      Railway       Booking &
+       Accounts       Resources      Payments
 ```
 
----
+### **Main Backend Modules**
 
-## Environment Variables
+- Authentication
+- Administration
+- Train Management
+- Station Management
+- Route Management
+- Schedule Management
+- Booking Management
+- Seat Inventory
+- Payment Processing
+- Ticket Generation
+- Fare Management
+- Live Tracking
+- Passenger Feedback
+- Issue Reporting
+- Analytics and Reporting
 
-### Backend (`backend/.env`)
-```env
+### **Database**
+
+MongoDB Atlas is used as the primary database.
+
+The system uses a MongoDB replica set to support multi-document ACID transactions, particularly for booking and seat inventory operations.
+
+## **5. Security & Performance**
+
+Security, data integrity, and application performance are important considerations in TrainTrack.
+
+### **5.1 Authentication & Authorization**
+
+- Password hashing using `crypto.scryptSync`.
+- Timing-safe password comparison using `crypto.timingSafeEqual`.
+- Custom HS256 JWT authentication.
+- Short-lived authentication tokens:
+  - Admin: 4 hours.
+  - Passenger: 24 hours.
+- Server-side token revocation using `tokenVersion`.
+- Password-change validation using `passwordChangedAt`.
+- Suspended account rejection.
+- Role-based access control:
+  - `PASSENGER`
+  - `OPERATOR`
+  - `ADMIN`
+- Booking ownership verification through `hasBookingAccess`.
+- Protection against Broken Object Level Authorization (BOLA) and IDOR vulnerabilities.
+- Separate cryptographic secrets for JWT and ticket QR signing.
+
+### **5.2 API Security**
+
+- Environment-aware CORS allowlisting.
+- No wildcard CORS configuration with credentials.
+- Regex metacharacter escaping to reduce ReDoS and NoSQL regex injection risks.
+- Maximum search regex length of 100 characters.
+- Sliding-window rate limiting.
+- HTTP 429 responses for rate-limit violations.
+- Rate limiting on:
+  - Passenger login and registration.
+  - Administrator login.
+  - Bookings.
+  - Payments.
+  - Issue reporting.
+  - Feedback submission.
+
+### **5.3 Security Headers**
+
+The application implements security headers, including:
+
+- `X-Content-Type-Options`
+- `X-Frame-Options`
+- `Referrer-Policy`
+- `Permissions-Policy`
+- Content Security Policy (CSP)
+- HTTP Strict Transport Security (HSTS) in production.
+
+Additional protections:
+
+- `X-Powered-By` disabled.
+- Request body size limited to 100 KB.
+- Production error masking.
+- Request ID correlation through `X-Request-Id`.
+
+### **5.4 Database & Performance Optimization**
+
+- Compound MongoDB indexes on Booking, Feedback, and TransportIssue collections.
+- Database-level pagination.
+- Maximum pagination limits.
+- MongoDB ACID transactions for booking integrity.
+- Cached MongoDB connection promises for serverless deployment.
+- Lazy backend initialization.
+- Serverless-compatible Express application.
+
+### **5.5 Frontend Optimization**
+
+- React route-based lazy loading.
+- 31 lazy-loaded routes and layouts.
+- Lazy loading of Leaflet JavaScript and CSS.
+- Vite vendor chunk splitting.
+- Separate React and Leaflet vendor bundles.
+- Responsive media fallbacks.
+
+**Homepage JavaScript optimization:**
+
+| Metric                | Before | After  |
+| --------------------- | ------ | ------ |
+| Raw JavaScript        | 916 KB | 341 KB |
+| Gzip JavaScript       | —      | 105 KB |
+| Reduction in raw size | —      | 62.8%  |
+
+The production build completed with zero build warnings.
+
+## **6. Project Structure**
+
+```
+train-management-platform/
+│
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+│
+├── backend/
+│   │
+│   ├── src/
+│   │   ├── config/
+│   │   │   ├── db.js
+│   │   │   ├── corsConfig.js
+│   │   │   ├── paymentConfig.js
+│   │   │   └── secrets.js
+│   │   │
+│   │   ├── controllers/
+│   │   │   ├── Auth
+│   │   │   ├── Admin
+│   │   │   ├── Booking
+│   │   │   ├── Payment
+│   │   │   ├── Issue
+│   │   │   ├── Feedback
+│   │   │   ├── Tracking
+│   │   │   └── Timetable
+│   │   │
+│   │   ├── middleware/
+│   │   │   ├── authMiddleware
+│   │   │   ├── rateLimiter
+│   │   │   ├── securityHeaders
+│   │   │   ├── requestId
+│   │   │   └── errorHandler
+│   │   │
+│   │   ├── models/
+│   │   │   └── Mongoose Schemas
+│   │   │
+│   │   ├── routes/
+│   │   │   └── Modular Express Routers
+│   │   │
+│   │   ├── seed/
+│   │   │   ├── Database Seed Scripts
+│   │   │   └── initAdmin.js
+│   │   │
+│   │   ├── services/
+│   │   │   ├── Business Logic
+│   │   │   ├── Seat Inventory
+│   │   │   ├── Trip Search
+│   │   │   └── Live Tracking Providers
+│   │   │
+│   │   ├── utils/
+│   │   │   ├── jwt
+│   │   │   ├── pagination
+│   │   │   ├── regex
+│   │   │   ├── transactionHelper
+│   │   │   ├── timeUtils
+│   │   │   └── constants
+│   │   │
+│   │   └── server.js
+│   │
+│   ├── tests/
+│   │
+│   ├── .env.example
+│   └── package.json
+│
+├── frontend/
+│   │
+│   ├── public/
+│   │   └── Static Assets & Hero Video
+│   │
+│   ├── src/
+│   │   ├── components/
+│   │   │   ├── admin
+│   │   │   ├── auth
+│   │   │   ├── booking
+│   │   │   ├── fare
+│   │   │   ├── feedback
+│   │   │   ├── home
+│   │   │   ├── issues
+│   │   │   ├── routes
+│   │   │   └── tracking
+│   │   │
+│   │   ├── context/
+│   │   │   ├── AuthContext
+│   │   │   └── AdminAuthContext
+│   │   │
+│   │   ├── hooks/
+│   │   │   └── useLiveTracking
+│   │   │
+│   │   ├── layouts/
+│   │   │   ├── MainLayout
+│   │   │   ├── Navbar
+│   │   │   ├── Footer
+│   │   │   └── AdminLayout
+│   │   │
+│   │   ├── pages/
+│   │   │   ├── Passenger Pages
+│   │   │   └── Admin Portal Pages
+│   │   │
+│   │   ├── services/
+│   │   │   ├── api.js
+│   │   │   ├── adminApi.js
+│   │   │   └── Domain API Services
+│   │   │
+│   │   └── test/
+│   │
+│   ├── vercel.json
+│   ├── .env.example
+│   └── package.json
+│
+└── README.md
+```
+
+## **7. API Documentation**
+
+**Base URL:**
+
+```
+https://train-management-platform.vercel.app/api
+```
+
+### **API Endpoint Overview**
+
+| Module           | HTTP Method | Endpoint                          | Access        |
+| ---------------- | ----------- | --------------------------------- | ------------- |
+| Health           | GET         | `/api/health`                     | Public        |
+| Health           | GET         | `/api/health/ready`               | Public        |
+| Passenger Auth   | POST        | `/api/auth/register`              | Public        |
+| Passenger Auth   | POST        | `/api/auth/login`                 | Public        |
+| Passenger Auth   | GET         | `/api/auth/me`                    | Passenger JWT |
+| Passenger Auth   | POST        | `/api/auth/logout`                | Passenger JWT |
+| Trains           | GET         | `/api/trains`                     | Public        |
+| Stations         | GET         | `/api/stations`                   | Public        |
+| Routes           | GET         | `/api/routes`                     | Public        |
+| Schedules        | GET         | `/api/schedules`                  | Public        |
+| Trip Search      | GET         | `/api/trips/search`               | Public        |
+| Availability     | GET         | `/api/availability/trips/:tripId` | Public        |
+| Fares            | GET         | `/api/fares`                      | Public        |
+| Fare Calculator  | POST        | `/api/fares/calculate`            | Public        |
+| Bookings         | GET         | `/api/bookings`                   | Passenger JWT |
+| Bookings         | POST        | `/api/bookings`                   | Passenger JWT |
+| Booking Details  | GET         | `/api/bookings/:id`               | Owner/Admin   |
+| Tickets          | GET         | `/api/bookings/:id/tickets`       | Owner/Admin   |
+| Cancellation     | PUT         | `/api/bookings/:id/cancel`        | Owner/Admin   |
+| Payment Config   | GET         | `/api/payments/config`            | Public        |
+| Payment Creation | POST        | `/api/payments/create`            | Passenger JWT |
+| Payment Details  | GET         | `/api/payments/:id`               | Passenger JWT |
+| Tracking         | GET         | `/api/tracking/trains`            | Public        |
+| Tracking         | GET         | `/api/tracking/routes`            | Public        |
+| Tracking         | GET         | `/api/tracking/stations`          | Public        |
+| Tracking         | GET         | `/api/tracking/status`            | Public        |
+| Feedback         | GET/POST    | `/api/feedback`                   | Public        |
+| Issues           | GET/POST    | `/api/issues`                     | Public        |
+| Issue Management | PUT         | `/api/issues/:id/status`          | Admin         |
+| Issue Management | DELETE      | `/api/issues/:id`                 | Admin         |
+
+### **Administration API**
+
+The administration API is available under:
+
+```
+/api/admin/*
+```
+
+It includes endpoints for:
+
+- Authentication
+- Dashboard statistics
+- Analytics
+- Train management
+- Station management
+- Route management
+- Schedule management
+- Booking management
+- Fare management
+- Passenger management
+- Feedback management
+- Issue management
+- Audit logs
+
+**Authentication:** Administrator endpoints require an authorized `ADMIN` JWT, except the administrator login endpoint.
+
+## **8. Environment Variables**
+
+Create environment files using the supplied `.env.example` files.
+
+### **Backend Configuration**
+
+Location:
+
+```
+backend/.env
+```
+
+| Variable                 | Required    | Description                          |
+| ------------------------ | ----------- | ------------------------------------ |
+| `PORT`                   | Local       | Server port. Default: 5000           |
+| `NODE_ENV`               | Yes         | `development` or `production`        |
+| `MONGODB_URI`            | Yes         | MongoDB Atlas connection string      |
+| `CLIENT_ORIGINS`         | Production  | Comma-separated frontend origins     |
+| `CLIENT_URL`             | Optional    | Primary frontend URL                 |
+| `JWT_SECRET`             | Production  | JWT signing secret, minimum 32 bytes |
+| `TICKET_QR_SECRET`       | Production  | QR signing secret, minimum 32 bytes  |
+| `PAYMENT_MODE`           | Yes         | `demo` or `production`               |
+| `ADMIN_INITIAL_USERNAME` | Recommended | Initial administrator username       |
+| `ADMIN_INITIAL_PASSWORD` | First boot  | Initial administrator password       |
+| `ADMIN_INITIAL_EMAIL`    | Optional    | Initial administrator email          |
+
+Example:
+
+```
 PORT=5000
-MONGODB_URI=mongodb+srv://<username>:<password>@cluster0.mongodb.net/traintrack_db?retryWrites=true&w=majority
-CLIENT_URL=http://localhost:5173
 NODE_ENV=development
+
+MONGODB_URI=your_mongodb_connection_string
+
+CLIENT_ORIGINS=http://localhost:5173
+CLIENT_URL=http://localhost:5173
+
+JWT_SECRET=your_secure_random_secret
+TICKET_QR_SECRET=your_separate_secure_random_secret
+
+PAYMENT_MODE=demo
+
+ADMIN_INITIAL_USERNAME=admintrain
+ADMIN_INITIAL_PASSWORD=your_secure_password
+ADMIN_INITIAL_EMAIL=admin@example.com
 ```
 
-### Frontend (`frontend/.env`)
-```env
+Use separate, randomly generated secrets for production. Never commit `.env` files or expose credentials in public repositories.
+
+### **Frontend Configuration**
+
+Location:
+
+```
+frontend/.env
+```
+
+| Variable       | Required | Description          |
+| -------------- | -------- | -------------------- |
+| `VITE_API_URL` | Yes      | Backend API base URL |
+
+Example for local development:
+
+```
 VITE_API_URL=http://localhost:5000/api
 ```
 
----
+Example for production:
 
-## Installation
-
-### Prerequisites
-- Node.js (v18+ or v20+ recommended)
-- npm (v9+)
-- MongoDB Atlas cluster URI (or local MongoDB)
-
-### Clone Repository
-```bash
-git clone <repository-url>
-cd TrainTrack-SriLanka
+```
+VITE_API_URL=https://train-management-platform.vercel.app/api
 ```
 
-### Install Backend Dependencies
-```bash
+## **9. Installation & Setup**
+
+Follow these steps to run TrainTrack locally.
+
+### **Prerequisites**
+
+Install the following before starting:
+
+- Node.js `>= 20.19.0` (Node.js 22 LTS recommended).
+- npm.
+- MongoDB Atlas account or a local MongoDB replica set.
+- Git.
+
+### **Step 1: Clone the Repository**
+
+```
+git clone https://github.com/hirunipraboda/train-management-platform.git
+```
+
+Navigate into the project:
+
+```
+cd train-management-platform
+```
+
+### **Step 2: Configure the Backend**
+
+Navigate to the backend directory:
+
+```
 cd backend
-npm install
 ```
 
-### Install Frontend Dependencies
-```bash
-cd ../frontend
-npm install
+Install dependencies:
+
+```
+npm ci
 ```
 
----
+Create the environment file:
 
-## Database Setup
+```
+cp .env.example .env
+```
 
-1. Configure `backend/.env` with your MongoDB Atlas connection string.
-2. Run the seed script to populate realistic Sri Lankan railway demo data (stations, trains, routes, schedules, fares, issues, feedback):
-   ```bash
-   cd backend
-   npm run seed
-   ```
+Configure the required environment variables, including:
 
----
+- MongoDB connection string.
+- JWT secret.
+- Ticket QR secret.
+- Payment mode.
+- Initial administrator credentials.
 
-## Running Backend
+Start the backend development server:
 
-```bash
-cd backend
-# Development mode with auto-reload:
+```
 npm run dev
-
-# Production start:
-npm start
 ```
 
-Backend will be accessible at `http://localhost:5000`. Verify health with `http://localhost:5000/api/health`.
+The backend will run on the configured port, normally:
 
----
+```
+http://localhost:5000
+```
 
-## Running Frontend
+### **Step 3: Configure the Frontend**
 
-```bash
+Open another terminal and navigate to the frontend directory:
+
+```
+cd train-management-platform/frontend
+```
+
+Install dependencies:
+
+```
+npm ci
+```
+
+Create the frontend environment file:
+
+```
+cp .env.example .env
+```
+
+Configure:
+
+```
+VITE_API_URL=http://localhost:5000/api
+```
+
+Start the frontend:
+
+```
+npm run dev
+```
+
+The frontend will normally be accessible at:
+
+```
+http://localhost:5173
+```
+
+### **Step 4: Access the Application**
+
+Open the frontend URL in your browser:
+
+```
+http://localhost:5173
+```
+
+The backend API is available at:
+
+```
+http://localhost:5000/api
+```
+
+## **10. Testing & CI/CD**
+
+TrainTrack includes automated backend and frontend tests, along with a GitHub Actions continuous integration workflow.
+
+### **10.1 Backend Testing**
+
+**Testing Framework:**
+
+- Node.js Native Test Runner.
+- mongodb-memory-server.
+- MongoMemoryReplSet for transaction testing.
+
+The backend includes:
+
+- 11 automated test suites.
+- 62 automated tests.
+
+Run backend tests:
+
+```
+cd backend
+npm test
+```
+
+### **10.2 Frontend Testing**
+
+**Testing Framework:**
+
+- Vitest.
+- React Testing Library.
+- jsdom.
+
+The frontend includes:
+
+- 4 automated test suites.
+- 17 automated tests.
+
+Run frontend tests:
+
+```
 cd frontend
-# Start Vite development server:
-npm run dev
-
-# Build for production:
-npm run build
-
-# Preview production build:
-npm run preview
+npm test
 ```
 
-Frontend will run at `http://localhost:5173`.
+### **10.3 Production Build**
 
----
+To generate the production frontend build:
 
-## API Endpoints
+```
+npm run build
+```
 
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| **GET** | `/api/health` | Service health status check |
-| **GET** | `/api/stations` | List all operational railway stations |
-| **GET** | `/api/stations/:id` | Get station details by ID or code |
-| **GET** | `/api/trains` | List all trains |
-| **GET** | `/api/trains/:id` | Get train details by ID or number |
-| **GET** | `/api/routes` | List all train routes |
-| **GET** | `/api/routes/:id` | Get route stop timeline and details |
-| **GET** | `/api/schedules` | List operational schedules |
-| **GET** | `/api/schedules/search?from=Colombo%20Fort&to=Kandy` | Search matching schedules by stations and date |
-| **GET** | `/api/fares` | List fare table records |
-| **POST** | `/api/fares/calculate` | Calculate trip cost for passengers & class |
-| **GET** | `/api/issues` | List reported transport issues |
-| **POST** | `/api/issues` | Submit a new transport issue report |
-| **GET** | `/api/issues/:id` | Get issue details by ID or report ID |
-| **PUT** | `/api/issues/:id/status` | Update issue status (`UNDER_REVIEW` / `IN_PROGRESS` / `RESOLVED`) |
-| **DELETE** | `/api/issues/:id` | Withdraw / delete an incident report |
-| **GET** | `/api/feedback` | List passenger feedback |
-| **POST** | `/api/feedback` | Submit passenger feedback and ratings |
-| **GET** | `/api/feedback/train/:trainId` | List feedback for a specific train |
-| **GET** | `/api/feedback/summary/:trainId` | Get aggregated rating metrics for a train |
+### **10.4 GitHub Actions CI/CD**
 
----
+The project uses GitHub Actions to automate testing and security checks.
 
-## Booking
+Workflow location:
 
-The online train booking portal allows commuters to reserve seats on Sri Lanka Railways intercity and express network:
-- **Train Selection**: Choose from verified operational train schedules directly from the timetable or journey search results. Cancelled trains are automatically blocked from booking.
-- **Booking Process**: Select carriage class (`First`, `Second`, `Third`), specify passenger count (up to 10), and enter primary passenger contact details.
-- **Fare Calculation**: Fare calculation is handled authoritatively by the backend server reusing the existing `fareService`. Client-side fare manipulation is strictly ignored.
-- **Booking Confirmation**: Generates a unique customer-facing booking reference (`TL-2026-XXXXXX`) with initial state `PENDING_PAYMENT` awaiting settlement.
+```
+.github/workflows/ci.yml
+```
 
-### Booking API
+The CI pipeline runs on pushes and pull requests to the `main` branch.
 
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| **POST** | `/api/bookings` | Create a new train booking (`PENDING_PAYMENT`) |
-| **GET** | `/api/bookings` | List all passenger bookings (supports status filtering) |
-| **GET** | `/api/bookings/:id` | Get booking details by ID or reference code |
-| **PUT** | `/api/bookings/:id/cancel` | Cancel an active booking record |
+**Backend CI Job**
 
----
+- Install dependencies using `npm ci`.
+- Verify dependency installation.
+- Execute the complete backend test suite.
+- Run production dependency security auditing.
+- Perform `npm audit --omit=dev --audit-level=high`.
 
-## Payment
+**Frontend CI Job**
 
-The payment portal supports secure, simulated checkout for Sri Lanka Railways bookings:
-- **Demo / Sandbox Payment**: Designed for safe educational demonstration. Clear disclaimers state: *"Demo Payment — No real money will be charged."*
-- **Tamper-Proof Authorization**: Payable amounts are pulled directly from the authoritative database booking record, not from the browser client.
-- **Simulated Scenarios**:
-  - **Success Test Card**: `4242 4242 4242 4242` → Generates unique payment reference (`PAY-2026-XXXXXX`), sets payment `PAID`, and marks booking `CONFIRMED`.
-  - **Decline Test Card**: `4000 0000 0000 0002` → Sets payment `FAILED`, maintains booking in `PENDING_PAYMENT` without creating duplicates.
-- **Duplicate Payment Safeguard**: Re-attempting payment on an already confirmed booking is strictly prevented.
-- **Zero Sensitive Data Stored**: In full compliance with PCI-DSS guidelines, no raw card numbers, CVVs, expiry dates, or PINs are ever saved in MongoDB.
+- Install dependencies using `npm ci`.
+- Verify dependency installation.
+- Execute frontend tests.
+- Generate the production build.
+- Run production dependency security auditing.
 
-### Payment API
+Both jobs execute independently on GitHub-hosted Ubuntu runners using Node.js 22 LTS.
 
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| **POST** | `/api/payments/create` | Process payment for a booking using demo/sandbox card |
-| **GET** | `/api/payments/:id` | Retrieve payment audit record by ID or reference |
-| **GET** | `/api/payments/booking/:bookingId` | Get payment audit record for a given booking |
+## **11. Deployment**
 
----
+TrainTrack is deployed using Vercel.
 
-## Project Links & Deployment
+The frontend and backend are deployed as separate Vercel projects.
 
-- **GitHub Repository**: [https://github.com/hirunipraboda/SEF-Hackathon-23.git](https://github.com/hirunipraboda/SEF-Hackathon-23.git)
-- **Deployed Frontend (Render)**: [https://sef-hackathon-23-1.onrender.com](https://sef-hackathon-23-1.onrender.com)
-- **Deployed Backend (Render)**: [https://sef-hackathon-23.onrender.com](https://sef-hackathon-23.onrender.com)
-- **Backend API Health Check**: [https://sef-hackathon-23.onrender.com/api/health](https://sef-hackathon-23.onrender.com/api/health)
-- **Demonstration Video**: `[Link to Demonstration Video]` *(Placeholder)*
+### **Frontend Deployment**
 
----
+**Platform:** Vercel
 
-## Team Members
+**Configuration:**
 
-| Name | Student ID | Role / Functional Component Ownership |
-| :--- | :--- | :--- |
-| `[Member 1 Name]` | `[Student ID 1]` | **Component 1**: Route & Schedule Management |
-| `[Member 2 Name]` | `[Student ID 2]` | **Component 2**: Fare Calculator & Trip Cost |
-| `[Member 3 Name]` | `[Student ID 3]` | **Component 3**: Transport Issue Reporting |
-| `[Member 4 Name]` | `[Student ID 4]` | **Component 4**: Passenger Feedback & Rating |
+| Setting          | Value           |
+| ---------------- | --------------- |
+| Root Directory   | `frontend`      |
+| Framework        | Vite            |
+| Build Command    | `npm run build` |
+| Output Directory | `dist`          |
 
----
+Environment variable:
 
-## Individual Contributions
+```
+VITE_API_URL=https://train-management-platform.vercel.app/api
+```
 
-### Member 1: Route & Schedule Management
-- `[Contribution details to be filled]`
+The frontend includes a `vercel.json` configuration for React Router SPA routing.
 
-### Member 2: Fare Calculator & Trip Cost
-- `[Contribution details to be filled]`
+**Live Frontend:**
 
-### Member 3: Transport Issue Reporting
-- `[Contribution details to be filled]`
+[https://train-management-platform-j6f5.vercel.app/](https://train-management-platform-j6f5.vercel.app/?utm_source=chatgpt.com)
 
-### Member 4: Passenger Feedback & Rating
-- `[Contribution details to be filled]`
+### **Backend Deployment**
+
+**Platform:** Vercel
+
+**Configuration:**
+
+| Setting         | Value                  |
+| --------------- | ---------------------- |
+| Root Directory  | `backend`              |
+| Install Command | `npm ci --omit=dev`    |
+| Runtime         | Node.js                |
+| Architecture    | Express Serverless API |
+
+Configure the required production environment variables.
+
+Example:
+
+```
+NODE_ENV=production
+
+CLIENT_ORIGINS=https://train-management-platform-j6f5.vercel.app
+
+PAYMENT_MODE=demo
+```
+
+Also configure:
+
+- `MONGODB_URI`
+- `JWT_SECRET`
+- `TICKET_QR_SECRET`
+- Initial administrator credentials, where required.
+
+**Live Backend API:**
+
+[https://train-management-platform.vercel.app/api](https://train-management-platform.vercel.app/api?utm_source=chatgpt.com)
+
+## **12. Important Notes**
+
+- TrainTrack is an academic software engineering project.
+- The payment functionality currently operates in demo mode.
+- No real financial transactions are processed.
+- Electronic tickets and payment references generated in demo mode are simulated.
+- Live tracking displays the available GPS, station-reported, estimated, or stale position information. It should not be interpreted as a guarantee of continuous live GPS coverage.
+- Production deployment requires correctly configured environment variables, database access, and security secrets.
+
+## **Author**
+
+**Developed as a Full-Stack Software Engineering Project**
+
+GitHub: [@hirunipraboda](https://github.com/hirunipraboda?utm_source=chatgpt.com)
+
+Project Repository: [TrainTrack – Railway Management Platform](https://github.com/hirunipraboda/train-management-platform?utm_source=chatgpt.com)
+
+Live Demo: [TrainTrack Sri Lanka](https://train-management-platform-j6f5.vercel.app/?utm_source=chatgpt.com)
